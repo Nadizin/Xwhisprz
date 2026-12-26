@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Voz",
+  "productName": "Xwhisprzx",
   "version": "2.0.0",
-  "identifier": "com.d4nzx.voz",
+  "identifier": "com.nadizin.xwhisprzx",
   "build": {
     "beforeDevCommand": "npm.cmd run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Voz",
+        "title": "Xwhisprzx",
         "url": "index.html",
         "width": 820,
         "height": 600,
@@ -26,7 +26,7 @@
       },
       {
         "label": "pill",
-        "title": "Voz HUD",
+        "title": "Xwhisprzx HUD",
         "url": "pill.html",
         "width": 364,
         "height": 112,

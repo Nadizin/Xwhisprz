@@ -296,7 +296,7 @@ export function App() {
           <span style={{ color: "var(--accent-text)", display: "flex" }}>
             <MicBrandIcon size={22} />
           </span>
-          <h1 className="brand-name">Voz</h1>
+          <h1 className="brand-name">Xwhisprzx</h1>
         </div>
 
         <nav className="nav-list">

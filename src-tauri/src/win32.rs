@@ -58,7 +58,7 @@ pub fn set_app_user_model_id(id: &str) {
     }
 }
 
-/// Ensures only one instance of Voz.exe runs. Returns Some(mutex_handle) if we are primary.
+/// Ensures only one instance of Xwhisprzx.exe runs. Returns Some(mutex_handle) if we are primary.
 pub fn acquire_single_instance(mutex_name: &str, window_title: &str) -> Option<isize> {
     let name_w = wide(mutex_name);
     unsafe {
@@ -80,7 +80,7 @@ pub fn acquire_single_instance(mutex_name: &str, window_title: &str) -> Option<i
     }
 }
 
-/// Windows Job Object that kills attached child processes when Voz.exe exits or crashes.
+/// Windows Job Object that kills attached child processes when Xwhisprzx.exe exits or crashes.
 pub struct JobGuard(HANDLE);
 
 unsafe impl Send for JobGuard {}
