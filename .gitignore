@@ -1,0 +1,21 @@
+# Ambientes virtuais e dependências
+.venv/
+node_modules/
+__pycache__/
+*.py[cod]
+
+# Saídas de build
+dist/
+src-tauri/target/
+Voz.exe
+WebView2Loader.dll
+
+# Dados locais do usuário
+config.json
+history.json
+*.tmp
+
+# Ferramentas locais e sistema
+.unslop-anything/
+.DS_Store
+Thumbs.db
