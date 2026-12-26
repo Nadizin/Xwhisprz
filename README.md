@@ -6,21 +6,21 @@
 
 <br />
 <div align="center">
-  <a href="https://github.com/Nadizin/Voz">
-    <img src="assets/app_icon.png" alt="Logo Voz" width="80" height="80">
+  <a href="https://github.com/Nadizin/Xwhisprzx">
+    <img src="assets/app_icon.png" alt="Logo Xwhisprzx" width="80" height="80">
   </a>
 
-  <h3 align="center">Voz</h3>
+  <h3 align="center">Xwhisprzx</h3>
 
   <p align="center">
     Aplicativo desktop de ditado em tempo real e transcrição local para Windows, com pílula flutuante minimalista, NVIDIA Parakeet TDT e Faster-Whisper.
     <br />
-    <a href="https://github.com/Nadizin/Voz"><strong>Explorar documentação »</strong></a>
+    <a href="https://github.com/Nadizin/Xwhisprzx"><strong>Explorar documentação »</strong></a>
     <br />
     <br />
-    <a href="https://github.com/Nadizin/Voz/issues/new?labels=bug">Reportar Bug</a>
+    <a href="https://github.com/Nadizin/Xwhisprzx/issues/new?labels=bug">Reportar Bug</a>
     &middot;
-    <a href="https://github.com/Nadizin/Voz/issues/new?labels=enhancement">Sugerir Melhoria</a>
+    <a href="https://github.com/Nadizin/Xwhisprzx/issues/new?labels=enhancement">Sugerir Melhoria</a>
   </p>
 </div>
 
@@ -49,11 +49,11 @@
 
 ## Sobre o Projeto
 
-[![Tela de modelos do Voz][product-screenshot]](https://github.com/Nadizin/Voz)
+[![Tela de modelos do Xwhisprzx][product-screenshot]](https://github.com/Nadizin/Xwhisprzx)
 
-O Voz é um aplicativo local de ditado e transcrição para Windows. A ideia surgiu de uma necessidade prática: ditar em qualquer janela com baixa latência, sem depender de nuvem e com uma interface discreta inspirada na pílula flutuante do HyperWhisper.
+O Xwhisprzx é um aplicativo local de ditado e transcrição para Windows. A ideia surgiu de uma necessidade prática: ditar em qualquer janela com baixa latência, sem depender de nuvem e com uma interface discreta inspirada na pílula flutuante do HyperWhisper.
 
-Na prática, o programa roda como um executável nativo em Tauri v2 e Rust (`Voz.exe`), responsável pela interface, captura de áudio em 16 kHz (`cpal` + FFT), atalho global, colagem no cursor e gerenciamento da bandeja. A inferência fica isolada em um worker Python (`engine_worker.py`) iniciado em segundo plano sem janela de terminal e preso ao processo principal via Windows Job Object, evitando processos órfãos ao fechar o aplicativo.
+Na prática, o programa roda como um executável nativo em Tauri v2 e Rust (`Xwhisprzx.exe`), responsável pela interface, captura de áudio em 16 kHz (`cpal` + FFT), atalho global, colagem no cursor e gerenciamento da bandeja. A inferência fica isolada em um worker Python (`engine_worker.py`) iniciado em segundo plano sem janela de terminal e preso ao processo principal via Windows Job Object, evitando processos órfãos ao fechar o aplicativo.
 
 Entre os recursos presentes no código atual estão:
 
@@ -85,7 +85,7 @@ Vale notar que o `Parakeet TDT 0.6B v3` entrega a menor latência em GPU e já d
 
 ## Começando
 
-Para compilar o `Voz.exe` localmente no Windows, confira os pré-requisitos e siga os passos abaixo.
+Para compilar o `Xwhisprzx.exe` localmente no Windows, confira os pré-requisitos e siga os passos abaixo.
 
 ### Pré-requisitos
 
@@ -100,8 +100,8 @@ Para compilar o `Voz.exe` localmente no Windows, confira os pré-requisitos e si
 
 1. Clone o repositório:
    ```sh
-   git clone https://github.com/Nadizin/Voz.git
-   cd Voz
+   git clone https://github.com/Nadizin/Xwhisprzx.git
+   cd Xwhisprzx
    ```
 
 2. Crie o ambiente Python e instale as dependências de inferência:
@@ -114,18 +114,18 @@ Para compilar o `Voz.exe` localmente no Windows, confira os pré-requisitos e si
    npm install
    ```
 
-4. Gere a interface e o executável `Voz.exe`:
+4. Gere a interface e o executável `Xwhisprzx.exe`:
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1
    ```
 
-O script cria `Voz.exe` e copia `WebView2Loader.dll` (necessária no build `x86_64-pc-windows-gnu`) para a raiz do projeto. Em seguida, basta abrir o `Voz.exe` mantendo a pasta `.venv` e o arquivo `engine_worker.py` no mesmo diretório.
+O script cria `Xwhisprzx.exe` e copia `WebView2Loader.dll` (necessária no build `x86_64-pc-windows-gnu`) para a raiz do projeto. Em seguida, basta abrir o `Xwhisprzx.exe` mantendo a pasta `.venv` e o arquivo `engine_worker.py` no mesmo diretório.
 
 <p align="right">(<a href="#readme-top">voltar ao topo</a>)</p>
 
 ## Uso
 
-Ao abrir o `Voz.exe`, o worker detecta o hardware e carrega o modelo configurado (ou o recomendado automaticamente). As configurações e o histórico ficam salvos em `config.json` e `history.json` ao lado do executável.
+Ao abrir o `Xwhisprzx.exe`, o worker detecta o hardware e carrega o modelo configurado (ou o recomendado automaticamente). As configurações e o histórico ficam salvos em `config.json` e `history.json` ao lado do executável.
 
 * **Ditado global:** pressione `Ctrl Direito` em qualquer janela para iniciar a gravação e ver a pílula flutuante; pressione novamente para parar, transcrever e colar no cursor (ou use o modo **Segurar para falar**). Pressione `Esc` para cancelar a gravação.
 * **Atalhos alternativos:** nas configurações existem sugestões que evitam conflitos comuns do Windows (como `Alt + Space`), incluindo `Ctrl + Win`, `Ctrl + Win + Space`, `Alt Direito`, `Ctrl + Shift + Space` e `F9`, além da captura de qualquer tecla ou combinação personalizada.
@@ -147,7 +147,7 @@ Ao abrir o `Voz.exe`, o worker detecta o hardware e carrega o modelo configurado
 ├── assets/                  # Ícone SVG/PNG/ICO monocromático e captura de tela
 ├── scripts/
 │   ├── benchmark_verify.py  # Script de benchmark dos modelos em áudio local
-│   ├── build_exe.ps1        # Build completo do frontend e do Voz.exe
+│   ├── build_exe.ps1        # Build completo do frontend e do Xwhisprzx.exe
 │   └── generate_icon.py     # Geração do ICO (BMP 7 tamanhos) e PNGs do Tauri
 ├── src/
 │   ├── components/          # Views (Transcrever, Modelos, Configurações, Histórico) e waveform
@@ -176,17 +176,17 @@ Distribuído sob a licença MIT. Consulte [LICENSE](LICENSE) para mais informaç
 
 Nadizin: [github.com/Nadizin](https://github.com/Nadizin)
 
-Link do projeto: [https://github.com/Nadizin/Voz](https://github.com/Nadizin/Voz)
+Link do projeto: [https://github.com/Nadizin/Xwhisprzx](https://github.com/Nadizin/Xwhisprzx)
 
 <p align="right">(<a href="#readme-top">voltar ao topo</a>)</p>
 
 <!-- MARKDOWN LINKS & IMAGES -->
-[stars-shield]: https://img.shields.io/github/stars/Nadizin/Voz.svg?style=for-the-badge
-[stars-url]: https://github.com/Nadizin/Voz/stargazers
-[issues-shield]: https://img.shields.io/github/issues/Nadizin/Voz.svg?style=for-the-badge
-[issues-url]: https://github.com/Nadizin/Voz/issues
-[license-shield]: https://img.shields.io/github/license/Nadizin/Voz.svg?style=for-the-badge
-[license-url]: https://github.com/Nadizin/Voz/blob/main/LICENSE
+[stars-shield]: https://img.shields.io/github/stars/Nadizin/Xwhisprzx.svg?style=for-the-badge
+[stars-url]: https://github.com/Nadizin/Xwhisprzx/stargazers
+[issues-shield]: https://img.shields.io/github/issues/Nadizin/Xwhisprzx.svg?style=for-the-badge
+[issues-url]: https://github.com/Nadizin/Xwhisprzx/issues
+[license-shield]: https://img.shields.io/github/license/Nadizin/Xwhisprzx.svg?style=for-the-badge
+[license-url]: https://github.com/Nadizin/Xwhisprzx/blob/main/LICENSE
 [product-screenshot]: assets/screenshot.png
 
 [Tauri-badge]: https://img.shields.io/badge/Tauri-24C8DB?style=for-the-badge&logo=tauri&logoColor=white

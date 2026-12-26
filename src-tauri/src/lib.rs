@@ -1408,7 +1408,7 @@ fn save_text_file(
 
 fn build_tray(app: &AppHandle, state: &Arc<AppState>) -> tauri::Result<()> {
     let toggle_item = MenuItem::with_id(app, "toggle", "Iniciar ditado", true, None::<&str>)?;
-    let open_item = MenuItem::with_id(app, "open", "Abrir Voz", true, None::<&str>)?;
+    let open_item = MenuItem::with_id(app, "open", "Abrir Xwhisprzx", true, None::<&str>)?;
     let settings_item = MenuItem::with_id(app, "settings", "Configurações...", true, None::<&str>)?;
     let center_item = MenuItem::with_id(app, "center", "Centralizar pílula", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
@@ -1467,7 +1467,7 @@ fn build_tray(app: &AppHandle, state: &Arc<AppState>) -> tauri::Result<()> {
 
     let mut builder = TrayIconBuilder::new()
         .menu(&menu)
-        .tooltip("Voz")
+        .tooltip("Xwhisprzx")
         .show_menu_on_left_click(false)
         .on_menu_event(|app_h, ev| {
             let id = ev.id().as_ref();
@@ -1541,10 +1541,10 @@ fn build_tray(app: &AppHandle, state: &Arc<AppState>) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    set_app_user_model_id("D4nzx.VozWhisper.Desktop");
+    set_app_user_model_id("Nadizin.Xwhisprzx.Desktop");
 
     let Some(_single_instance_mutex) =
-        win32::acquire_single_instance("Local\\D4nzx_Voz_Tauri_SingleInstance", "Voz")
+        win32::acquire_single_instance("Local\\Nadizin_Xwhisprzx_SingleInstance", "Xwhisprzx")
     else {
         return;
     };
@@ -1723,5 +1723,5 @@ pub fn run() {
             save_text_file,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Voz");
+        .expect("error while running Xwhisprzx");
 }

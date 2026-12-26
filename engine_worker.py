@@ -1,4 +1,4 @@
-"""Headless JSON-RPC speech inference worker controlled by Voz.exe over stdin/stdout."""
+"""Headless JSON-RPC speech inference worker controlled by Xwhisprzx.exe over stdin/stdout."""
 
 from __future__ import annotations
 
@@ -86,7 +86,7 @@ def _load_media_as_16k_f32(file_path: Path) -> np.ndarray:
     if not ffmpeg_exe:
         raise RuntimeError("ffmpeg não encontrado para converter este formato de mídia.")
 
-    fd, tmp_wav = tempfile.mkstemp(prefix="voz_conv_", suffix=".wav")
+    fd, tmp_wav = tempfile.mkstemp(prefix="xwhisprzx_conv_", suffix=".wav")
     os.close(fd)
     try:
         creationflags = 0x08000000 if os.name == "nt" else 0
