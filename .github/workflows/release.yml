@@ -9,7 +9,7 @@ on:
       tag:
         description: "Release tag to build and publish"
         required: true
-        default: "v2.0.0"
+        default: "v2.0.1"
         type: string
 
 permissions:
@@ -213,12 +213,12 @@ jobs:
               "",
               "### Arquivos desta release",
               "",
-              f"* `Xwhisprz_{version}_x64-setup.exe`: instalador padrão do Windows (menu Iniciar, atalhos e desinstalador). Dados e ambiente Python ficam em `%LOCALAPPDATA%\\Xwhisprz`.",
+              f"* `Xwhisprz_{version}_x64-setup.exe`: instalador do Windows com escolha entre todos os usuários (`Arquivos de Programas`) ou apenas o usuário atual (`%LOCALAPPDATA%\\Xwhisprz`).",
               f"* `Xwhisprz_{version}_x64-portable.exe`: executável portátil do Windows sem instalação. Dados e ambiente Python ficam na pasta `data/` ao lado do arquivo.",
               f"* `Xwhisprz_{version}_amd64.AppImage`: pacote AppImage para Linux 64 bits. Dê permissão de execução (`chmod +x`) e abra direto.",
               f"* `Xwhisprz_{version}_amd64.deb`: pacote instalável para Debian, Ubuntu e derivados (`sudo dpkg -i`).",
               "",
-              "Na primeira execução, o Xwhisprz extrai o worker Python embutido e prepara automaticamente o ambiente virtual com `uv` (ou Python 3.12 + `pip`).",
+              "Na primeira execução, o Xwhisprz extrai o worker Python embutido, detecta se há GPU NVIDIA e instala apenas as dependências necessárias (`--extra cuda` ou `--extra cpu`) via `uv` (com fallback limpo para Python 3.12 + `pip`).",
               "",
               "### SHA-256",
               "",

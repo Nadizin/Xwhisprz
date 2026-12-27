@@ -5,9 +5,11 @@ from __future__ import annotations
 import ctypes
 import os
 import platform
+import shutil
 import subprocess
 from dataclasses import dataclass
-from typing import Tuple
+from pathlib import Path
+from typing import Dict, List, Tuple
 
 
 @dataclass
@@ -41,34 +43,102 @@ class HardwareProfile:
         return " + ".join(parts) if parts else "CPU apenas"
 
 
-def _detect_nvidia_smi() -> Tuple[bool, str, int, int, str]:
+def _clean_subprocess_env() -> Dict[str, str]:
+    """Strip AppImage library/Python overrides so system tools like nvidia-smi work cleanly."""
+    env = dict(os.environ)
+    if os.name != "nt":
+        appdir = env.get("APPDIR", "")
+        if "LD_LIBRARY_PATH" in env:
+            kept: List[str] = []
+            for p in env["LD_LIBRARY_PATH"].split(os.pathsep):
+                if not p:
+                    continue
+                if appdir and p.startswith(appdir):
+                    continue
+                if "/.mount_" in p or "/squashfs-root" in p:
+                    continue
+                kept.append(p)
+            if kept:
+                env["LD_LIBRARY_PATH"] = os.pathsep.join(kept)
+            else:
+                env.pop("LD_LIBRARY_PATH", None)
+        for key in ("PYTHONHOME", "PYTHONPATH", "APPDIR", "APPIMAGE", "OWD"):
+            env.pop(key, None)
+    return env
+
+
+def _nvidia_smi_candidates() -> List[str]:
+    found: List[str] = []
+    which_smi = shutil.which("nvidia-smi")
+    if which_smi:
+        found.append(which_smi)
+    if os.name != "nt":
+        for p in (
+            "/usr/bin/nvidia-smi",
+            "/usr/local/bin/nvidia-smi",
+            "/run/current-system/sw/bin/nvidia-smi",
+            "/usr/lib/nvidia/nvidia-smi",
+        ):
+            if os.path.isfile(p) and p not in found:
+                found.append(p)
+    elif not found:
+        found.append("nvidia-smi")
+    return found
+
+
+def _detect_linux_proc_nvidia() -> Tuple[bool, str]:
+    """Fallback driver check on Linux when nvidia-smi is missing or blocked."""
+    if os.name == "nt":
+        return False, ""
+    if not Path("/dev/nvidia0").exists() and not Path("/proc/driver/nvidia/version").is_file():
+        return False, ""
+    driver = ""
     try:
-        creationflags = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
-        res = subprocess.run(
-            [
-                "nvidia-smi",
-                "--query-gpu=name,memory.total,memory.free,driver_version",
-                "--format=csv,noheader,nounits",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=5,
-            creationflags=creationflags,
-        )
-        if res.returncode == 0:
-            lines = [ln.strip() for ln in res.stdout.splitlines() if ln.strip()]
-            if lines:
-                parts = [p.strip() for p in lines[0].split(",")]
-                if len(parts) >= 4:
-                    return (
-                        True,
-                        parts[0],
-                        int(float(parts[1])),
-                        int(float(parts[2])),
-                        parts[3],
-                    )
+        txt = Path("/proc/driver/nvidia/version").read_text(encoding="utf-8", errors="ignore")
+        for token in txt.split():
+            if "." in token and token[0].isdigit():
+                driver = token
+                break
     except Exception:
         pass
+    return True, driver
+
+
+def _detect_nvidia_smi() -> Tuple[bool, str, int, int, str]:
+    env = _clean_subprocess_env()
+    creationflags = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
+    for smi_exe in _nvidia_smi_candidates():
+        try:
+            res = subprocess.run(
+                [
+                    smi_exe,
+                    "--query-gpu=name,memory.total,memory.free,driver_version",
+                    "--format=csv,noheader,nounits",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                env=env,
+                creationflags=creationflags,
+            )
+            if res.returncode == 0:
+                lines = [ln.strip() for ln in res.stdout.splitlines() if ln.strip()]
+                if lines:
+                    parts = [p.strip() for p in lines[0].split(",")]
+                    if len(parts) >= 4:
+                        return (
+                            True,
+                            parts[0],
+                            int(float(parts[1])),
+                            int(float(parts[2])),
+                            parts[3],
+                        )
+        except Exception:
+            pass
+
+    proc_ok, proc_driver = _detect_linux_proc_nvidia()
+    if proc_ok:
+        return True, "GPU NVIDIA detectada", 0, 0, proc_driver
     return False, "Nenhuma GPU NVIDIA detectada", 0, 0, ""
 
 

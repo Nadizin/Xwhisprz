@@ -13,10 +13,10 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-#[cfg(windows)]
-use crate::win32::JobGuard;
 #[cfg(not(windows))]
 use crate::unix::JobGuard;
+#[cfg(windows)]
+use crate::win32::JobGuard;
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -54,6 +54,31 @@ const EMBEDDED_WORKER_FILES: &[(&str, &str)] = &[
         "app/engines/whisper_engine.py",
         include_str!("../../app/engines/whisper_engine.py"),
     ),
+];
+
+const CORE_PIP_PACKAGES: &[&str] = &[
+    "onnx-asr[hub]>=0.6.0",
+    "faster-whisper>=1.1.0",
+    "huggingface-hub>=0.25.0",
+    "numpy>=1.26.0",
+    "Pillow>=10.4.0",
+];
+
+const CPU_PIP_PACKAGES: &[&str] = &["onnxruntime>=1.20.0"];
+
+const CUDA_PIP_PACKAGES: &[&str] = &[
+    "onnxruntime-gpu>=1.20.0",
+    "nvidia-cublas-cu12",
+    "nvidia-cudnn-cu12",
+    "nvidia-cuda-runtime-cu12",
+    "nvidia-cufft-cu12",
+    "nvidia-cuda-nvrtc-cu12",
+    "nvidia-cublas",
+    "nvidia-cuda-runtime",
+    "nvidia-cufft",
+    "nvidia-cudnn-cu13",
+    "nvidia-cuda-nvrtc",
+    "nvidia-nvjitlink",
 ];
 
 fn venv_python_path(root: &Path) -> PathBuf {
@@ -102,13 +127,129 @@ fn configure_hidden(cmd: &mut Command) {
     }
 }
 
+#[cfg(not(windows))]
+fn sanitized_ld_library_path() -> Option<String> {
+    let current = std::env::var("LD_LIBRARY_PATH").ok()?;
+    let appdir = std::env::var("APPDIR").unwrap_or_default();
+    let kept: Vec<&str> = current
+        .split(':')
+        .filter(|p| {
+            !p.is_empty()
+                && (appdir.is_empty() || !p.starts_with(&appdir))
+                && !p.contains("/.mount_")
+                && !p.contains("/squashfs-root")
+        })
+        .collect();
+    if kept.is_empty() {
+        None
+    } else {
+        Some(kept.join(":"))
+    }
+}
+
+/// Strip AppImage environment overrides on Linux so system tools and CUDA work cleanly.
+fn configure_child_env(cmd: &mut Command) {
+    configure_hidden(cmd);
+    #[cfg(not(windows))]
+    {
+        match sanitized_ld_library_path() {
+            Some(clean) => {
+                cmd.env("LD_LIBRARY_PATH", clean);
+            }
+            None => {
+                cmd.env_remove("LD_LIBRARY_PATH");
+            }
+        }
+        for key in ["PYTHONHOME", "PYTHONPATH", "APPDIR", "APPIMAGE", "OWD"] {
+            cmd.env_remove(key);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn collect_linux_nvidia_lib_dirs(root: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let lib_root = root.join(".venv").join("lib");
+    let Ok(entries) = fs::read_dir(lib_root) else {
+        return out;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if !name.starts_with("python") {
+            continue;
+        }
+        let nvidia = entry.path().join("site-packages").join("nvidia");
+        if !nvidia.is_dir() {
+            continue;
+        }
+        let mut stack = vec![nvidia];
+        while let Some(dir) = stack.pop() {
+            let Ok(children) = fs::read_dir(&dir) else {
+                continue;
+            };
+            let mut has_so = false;
+            for ch in children.flatten() {
+                let p = ch.path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|s| s.contains(".so"))
+                    .unwrap_or(false)
+                {
+                    has_so = true;
+                }
+            }
+            let dir_name = dir.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if has_so && (dir_name == "lib" || dir_name == "lib64") {
+                out.push(dir);
+            }
+        }
+    }
+    out
+}
+
 fn command_exists(program: &str) -> bool {
     let mut cmd = Command::new(program);
     cmd.arg("--version")
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    configure_hidden(&mut cmd);
+    configure_child_env(&mut cmd);
     cmd.status().map(|s| s.success()).unwrap_or(false)
+}
+
+fn has_nvidia_gpu() -> bool {
+    let candidates: &[&str] = if cfg!(windows) {
+        &["nvidia-smi"]
+    } else {
+        &[
+            "nvidia-smi",
+            "/usr/bin/nvidia-smi",
+            "/usr/local/bin/nvidia-smi",
+            "/run/current-system/sw/bin/nvidia-smi",
+            "/usr/lib/nvidia/nvidia-smi",
+        ]
+    };
+
+    for smi in candidates {
+        let mut cmd = Command::new(smi);
+        cmd.args(["--query-gpu=name", "--format=csv,noheader"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        configure_child_env(&mut cmd);
+        if cmd.status().map(|s| s.success()).unwrap_or(false) {
+            return true;
+        }
+    }
+
+    #[cfg(not(windows))]
+    {
+        if Path::new("/dev/nvidia0").exists() || Path::new("/proc/driver/nvidia/version").is_file() {
+            return true;
+        }
+    }
+    false
 }
 
 fn locate_or_install_uv(worker_dir: &Path) -> Option<PathBuf> {
@@ -116,13 +257,31 @@ fn locate_or_install_uv(worker_dir: &Path) -> Option<PathBuf> {
         return Some(PathBuf::from("uv"));
     }
 
+    // Check common standalone uv installation paths before downloading
+    let mut known_paths: Vec<PathBuf> = Vec::new();
+    #[cfg(windows)]
+    if let Some(profile) = std::env::var_os("USERPROFILE") {
+        let base = PathBuf::from(profile);
+        known_paths.push(base.join(".local").join("bin").join("uv.exe"));
+        known_paths.push(base.join(".cargo").join("bin").join("uv.exe"));
+    }
+    #[cfg(not(windows))]
+    if let Some(home) = std::env::var_os("HOME") {
+        let base = PathBuf::from(home);
+        known_paths.push(base.join(".local").join("bin").join("uv"));
+        known_paths.push(base.join(".cargo").join("bin").join("uv"));
+    }
     let bin_dir = worker_dir.join("bin");
     #[cfg(windows)]
     let local_uv = bin_dir.join("uv.exe");
     #[cfg(not(windows))]
     let local_uv = bin_dir.join("uv");
-    if local_uv.is_file() {
-        return Some(local_uv);
+    known_paths.push(local_uv.clone());
+
+    for candidate in known_paths {
+        if candidate.is_file() {
+            return Some(candidate);
+        }
     }
 
     let _ = fs::create_dir_all(&bin_dir);
@@ -139,20 +298,18 @@ fn locate_or_install_uv(worker_dir: &Path) -> Option<PathBuf> {
         .env("UV_UNMANAGED_INSTALL", &bin_dir)
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
-        configure_hidden(&mut cmd);
+        configure_child_env(&mut cmd);
         let _ = cmd.status();
     }
     #[cfg(not(windows))]
     {
-        let _ = Command::new("sh")
-            .args([
-                "-c",
-                "curl -LsSf https://astral.sh/uv/install.sh | sh",
-            ])
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "curl -LsSf https://astral.sh/uv/install.sh | sh"])
             .env("UV_UNMANAGED_INSTALL", &bin_dir)
             .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .status();
+            .stderr(Stdio::piped());
+        configure_child_env(&mut cmd);
+        let _ = cmd.status();
     }
 
     if local_uv.is_file() {
@@ -172,17 +329,95 @@ fn materialize_worker_files(worker_dir: &Path) -> Result<(), String> {
         return Ok(());
     }
 
+    // Remove stale lockfile so uv resolves cleanly against the updated pyproject.toml
+    let stale_lock = worker_dir.join("uv.lock");
+    if stale_lock.is_file() {
+        let _ = fs::remove_file(stale_lock);
+    }
+
     for (rel, content) in EMBEDDED_WORKER_FILES {
         let target = worker_dir.join(rel);
         if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("Falha ao criar pasta {rel}: {e}"))?;
+            fs::create_dir_all(parent).map_err(|e| format!("Falha ao criar pasta {rel}: {e}"))?;
         }
-        fs::write(&target, content)
-            .map_err(|e| format!("Falha ao extrair {rel}: {e}"))?;
+        fs::write(&target, content).map_err(|e| format!("Falha ao extrair {rel}: {e}"))?;
     }
     let _ = fs::write(&stamp, version);
     Ok(())
+}
+
+fn emit_downloading(on_event: &Arc<dyn Fn(Value) + Send + Sync>, message: impl Into<String>) {
+    on_event(json!({
+        "event": "engine_status",
+        "state": "downloading",
+        "message": message.into(),
+        "model_id": "",
+        "device": "",
+        "compute_type": "",
+    }));
+}
+
+fn run_uv_sync_streaming(
+    uv_bin: &Path,
+    worker_dir: &Path,
+    extra: &str,
+    on_event: &Arc<dyn Fn(Value) + Send + Sync>,
+) -> Result<(), String> {
+    let mut cmd = Command::new(uv_bin);
+    cmd.args(["sync", "--python", "3.12", "--extra", extra])
+        .current_dir(worker_dir)
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    configure_child_env(&mut cmd);
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Falha ao executar uv sync: {e}"))?;
+
+    let mut recent_lines: Vec<String> = Vec::new();
+    if let Some(stderr) = child.stderr.take() {
+        let reader = BufReader::new(stderr);
+        for line in reader.lines().map_while(Result::ok) {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            eprintln!("[uv] {trimmed}");
+            recent_lines.push(trimmed.to_string());
+            if recent_lines.len() > 8 {
+                recent_lines.remove(0);
+            }
+            if trimmed.starts_with("Downloading ")
+                || trimmed.starts_with("Installed ")
+                || trimmed.starts_with("Resolved ")
+                || trimmed.starts_with("Prepared ")
+                || trimmed.starts_with("Using ")
+            {
+                let short: String = trimmed.chars().take(72).collect();
+                emit_downloading(on_event, format!("Ambiente Python ({extra}): {short}"));
+            }
+        }
+    }
+
+    let status = child
+        .wait()
+        .map_err(|e| format!("Falha ao aguardar uv sync: {e}"))?;
+    if status.success() {
+        return Ok(());
+    }
+    let tail = recent_lines
+        .iter()
+        .rev()
+        .take(4)
+        .rev()
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(" | ");
+    Err(if tail.is_empty() {
+        format!("uv sync retornou código {:?}", status.code())
+    } else {
+        tail
+    })
 }
 
 fn bootstrap_python_venv(
@@ -192,50 +427,45 @@ fn bootstrap_python_venv(
     let py = venv_python_path(worker_dir);
     let ready_stamp = worker_dir.join(".venv_ready");
     let current_version = env!("CARGO_PKG_VERSION");
+    let extra = if has_nvidia_gpu() { "cuda" } else { "cpu" };
+    let expected_stamp = format!("{current_version}:{extra}");
+
     let stamped_ok = fs::read_to_string(&ready_stamp)
-        .map(|s| s.trim() == current_version)
+        .map(|s| s.trim() == expected_stamp)
         .unwrap_or(false);
     if stamped_ok && py.is_file() {
         return Ok(py);
     }
 
-    on_event(json!({
-        "event": "engine_status",
-        "state": "downloading",
-        "message": "Preparando ambiente Python local (primeira execução)...",
-        "model_id": "",
-        "device": "",
-        "compute_type": "",
-    }));
+    let label = if extra == "cuda" {
+        "GPU NVIDIA detectada — preparando ambiente CUDA..."
+    } else {
+        "Preparando ambiente Python (modo CPU)..."
+    };
+    emit_downloading(on_event, label);
 
+    let mut uv_error: Option<String> = None;
     if let Some(uv_bin) = locate_or_install_uv(worker_dir) {
-        on_event(json!({
-            "event": "engine_status",
-            "state": "downloading",
-            "message": "Instalando dependências de transcrição via uv...",
-            "model_id": "",
-            "device": "",
-            "compute_type": "",
-        }));
-        let mut cmd = Command::new(&uv_bin);
-        cmd.args(["sync", "--python", "3.12"])
-            .current_dir(worker_dir)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        configure_hidden(&mut cmd);
-        let out = cmd
-            .output()
-            .map_err(|e| format!("Falha ao executar uv sync: {e}"))?;
-        if out.status.success() && py.is_file() {
-            let _ = fs::write(&ready_stamp, current_version);
-            return Ok(py);
+        emit_downloading(
+            on_event,
+            format!("Instalando dependências ({extra}) via uv..."),
+        );
+        match run_uv_sync_streaming(&uv_bin, worker_dir, extra, on_event) {
+            Ok(()) if py.is_file() => {
+                let _ = fs::write(&ready_stamp, &expected_stamp);
+                return Ok(py);
+            }
+            Ok(()) => {
+                uv_error = Some("uv concluiu, mas o executável Python do .venv não foi encontrado.".to_string());
+            }
+            Err(err) => {
+                eprintln!("[bootstrap] uv sync failed: {err}");
+                uv_error = Some(err);
+            }
         }
-        let err_tail = String::from_utf8_lossy(&out.stderr);
-        let tail = err_tail.lines().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" | ");
-        eprintln!("[bootstrap] uv sync failed: {tail}");
     }
 
-    // Fallback to system python3 / python venv + pip install
+    // Fallback to system python/python3 with a clean venv (so pip is always present)
     let sys_py = if command_exists("python3") {
         Some("python3")
     } else if command_exists("python") {
@@ -244,59 +474,108 @@ fn bootstrap_python_venv(
         None
     }
     .ok_or_else(|| {
-        "Não foi possível preparar o ambiente Python automaticamente. Instale o Python 3.12 ou uv e abra o aplicativo novamente.".to_string()
+        if let Some(err) = &uv_error {
+            format!("Falha ao instalar dependências Python via uv ({err}). Instale o Python 3.12 ou uv e tente novamente.")
+        } else {
+            "Não foi possível preparar o ambiente Python automaticamente. Instale o Python 3.12 ou uv e abra o aplicativo novamente.".to_string()
+        }
     })?;
 
-    if !py.is_file() {
-        let mut venv_cmd = Command::new(sys_py);
-        venv_cmd
-            .args(["-m", "venv", ".venv"])
-            .current_dir(worker_dir)
+    // Check if existing .venv has pip; if not (e.g. created by uv), recreate it cleanly
+    let mut check_pip = Command::new(&py);
+    check_pip
+        .args(["-m", "pip", "--version"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    configure_child_env(&mut check_pip);
+    let venv_has_pip = py.is_file() && check_pip.status().map(|s| s.success()).unwrap_or(false);
+
+    if !venv_has_pip {
+        if py.is_file() {
+            let mut ensure_cmd = Command::new(&py);
+            ensure_cmd
+                .args(["-m", "ensurepip", "--upgrade"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            configure_child_env(&mut ensure_cmd);
+            let _ = ensure_cmd.status();
+        }
+        let mut check_pip2 = Command::new(&py);
+        check_pip2
+            .args(["-m", "pip", "--version"])
             .stdout(Stdio::null())
-            .stderr(Stdio::piped());
-        configure_hidden(&mut venv_cmd);
-        let out = venv_cmd
-            .output()
-            .map_err(|e| format!("Falha ao criar .venv: {e}"))?;
-        if !out.status.success() {
-            return Err("Falha ao criar ambiente virtual Python (.venv).".to_string());
+            .stderr(Stdio::null());
+        configure_child_env(&mut check_pip2);
+        let ready_pip = py.is_file() && check_pip2.status().map(|s| s.success()).unwrap_or(false);
+        if !ready_pip {
+            let _ = fs::remove_dir_all(worker_dir.join(".venv"));
+            let mut venv_cmd = Command::new(sys_py);
+            venv_cmd
+                .args(["-m", "venv", ".venv"])
+                .current_dir(worker_dir)
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped());
+            configure_child_env(&mut venv_cmd);
+            let out = venv_cmd
+                .output()
+                .map_err(|e| format!("Falha ao criar .venv: {e}"))?;
+            if !out.status.success() {
+                return Err("Falha ao criar ambiente virtual Python (.venv).".to_string());
+            }
         }
     }
 
-    on_event(json!({
-        "event": "engine_status",
-        "state": "downloading",
-        "message": "Instalando dependências de transcrição via pip...",
-        "model_id": "",
-        "device": "",
-        "compute_type": "",
-    }));
-    let mut pip_cmd = Command::new(&py);
-    pip_cmd
+    emit_downloading(
+        on_event,
+        format!("Instalando dependências ({extra}) via pip..."),
+    );
+    let mut pip_up = Command::new(&py);
+    pip_up
         .args(["-m", "pip", "install", "--upgrade", "pip"])
         .current_dir(worker_dir)
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    configure_hidden(&mut pip_cmd);
-    let _ = pip_cmd.status();
+    configure_child_env(&mut pip_up);
+    let _ = pip_up.status();
+
+    let mut install_args: Vec<&str> = vec!["-m", "pip", "install"];
+    install_args.extend_from_slice(CORE_PIP_PACKAGES);
+    if extra == "cuda" {
+        install_args.extend_from_slice(CUDA_PIP_PACKAGES);
+    } else {
+        install_args.extend_from_slice(CPU_PIP_PACKAGES);
+    }
 
     let mut install_cmd = Command::new(&py);
     install_cmd
-        .args(["-m", "pip", "install", "."])
+        .args(&install_args)
         .current_dir(worker_dir)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    configure_hidden(&mut install_cmd);
+    configure_child_env(&mut install_cmd);
     let out = install_cmd
         .output()
         .map_err(|e| format!("Falha ao executar pip install: {e}"))?;
     if !out.status.success() {
         let err_tail = String::from_utf8_lossy(&out.stderr);
-        let tail = err_tail.lines().rev().take(3).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" | ");
-        return Err(format!("Falha ao instalar dependências Python: {tail}"));
+        let tail = err_tail
+            .lines()
+            .rev()
+            .take(3)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect::<Vec<_>>()
+            .join(" | ");
+        let detail = if let Some(uv_err) = uv_error {
+            format!("uv: {uv_err} || pip: {tail}")
+        } else {
+            tail
+        };
+        return Err(format!("Falha ao instalar dependências Python: {detail}"));
     }
 
-    let _ = fs::write(&ready_stamp, current_version);
+    let _ = fs::write(&ready_stamp, &expected_stamp);
     Ok(py)
 }
 
@@ -342,7 +621,23 @@ impl EngineBridge {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        configure_hidden(&mut cmd);
+        configure_child_env(&mut cmd);
+
+        // Prepend pip-installed NVIDIA CUDA .so directories on Linux before spawning Python
+        #[cfg(not(windows))]
+        {
+            let nvidia_libs = collect_linux_nvidia_lib_dirs(&work_dir);
+            if !nvidia_libs.is_empty() {
+                let mut parts: Vec<String> = nvidia_libs
+                    .into_iter()
+                    .map(|p| p.to_string_lossy().to_string())
+                    .collect();
+                if let Some(clean) = sanitized_ld_library_path() {
+                    parts.push(clean);
+                }
+                cmd.env("LD_LIBRARY_PATH", parts.join(":"));
+            }
+        }
 
         let mut child = cmd
             .spawn()

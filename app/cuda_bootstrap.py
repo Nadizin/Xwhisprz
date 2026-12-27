@@ -1,10 +1,11 @@
-"""Bootstrap pip-installed NVIDIA CUDA 12/13 and cuDNN DLLs on Windows.
+"""Bootstrap pip-installed NVIDIA CUDA 12/13 and cuDNN libraries on Windows and Linux.
 
 Must be called BEFORE importing onnxruntime, onnx_asr, ctranslate2, or faster_whisper.
 """
 
 from __future__ import annotations
 
+import ctypes
 import os
 import sys
 from pathlib import Path
@@ -26,19 +27,31 @@ def _find_nvidia_bin_dirs() -> List[Path]:
         if p.name in ("site-packages", "dist-packages") or (p / "nvidia").is_dir():
             candidate_roots.append(p)
 
-    prefix_sp = Path(sys.prefix) / "Lib" / "site-packages"
-    if prefix_sp.is_dir():
-        candidate_roots.append(prefix_sp)
+    prefix_win = Path(sys.prefix) / "Lib" / "site-packages"
+    if prefix_win.is_dir():
+        candidate_roots.append(prefix_win)
+
+    prefix_posix = (
+        Path(sys.prefix)
+        / "lib"
+        / f"python{sys.version_info.major}.{sys.version_info.minor}"
+        / "site-packages"
+    )
+    if prefix_posix.is_dir():
+        candidate_roots.append(prefix_posix)
+
+    target_dir_names = ("bin", "lib", "x86_64") if os.name == "nt" else ("lib", "lib64")
+    globs = ("*.dll",) if os.name == "nt" else ("*.so*",)
 
     for root in candidate_roots:
         nvidia_dir = root / "nvidia"
         if not nvidia_dir.is_dir():
             continue
-        # Match both nvidia/*/bin, nvidia/*/lib, and nvidia/cu13/bin/x86_64
         for d in nvidia_dir.rglob("*"):
-            if not d.is_dir():
+            if not d.is_dir() or d.name not in target_dir_names:
                 continue
-            if d.name in ("bin", "lib", "x86_64") and any(d.glob("*.dll")):
+            has_lib = any(any(d.glob(pat)) for pat in globs)
+            if has_lib:
                 resolved = str(d.resolve())
                 if resolved not in seen:
                     seen.add(resolved)
@@ -46,8 +59,36 @@ def _find_nvidia_bin_dirs() -> List[Path]:
     return found
 
 
+def _preload_linux_cuda_libs(dirs: List[Path]) -> None:
+    """Preload pip-installed CUDA/cuDNN .so files globally so dlopen resolves them."""
+    priority_prefixes = (
+        "libcudart.so",
+        "libnvJitLink.so",
+        "libcublasLt.so",
+        "libcublas.so",
+        "libcufft.so",
+        "libnvrtc.so",
+        "libcudnn.so",
+    )
+    loaded = set()
+    for prefix in priority_prefixes:
+        for d in dirs:
+            for lib_path in sorted(d.glob(f"{prefix}*")):
+                if not lib_path.is_file():
+                    continue
+                key = str(lib_path)
+                if key in loaded:
+                    continue
+                try:
+                    handle = ctypes.CDLL(key, mode=ctypes.RTLD_GLOBAL)
+                    _DLL_HANDLES.append(handle)
+                    loaded.add(key)
+                except OSError:
+                    pass
+
+
 def bootstrap_cuda_dlls(preload_onnxruntime: bool = True) -> List[str]:
-    """Register NVIDIA CUDA/cuDNN DLL directories and optionally preload ONNX Runtime DLLs."""
+    """Register NVIDIA CUDA/cuDNN library directories and optionally preload ONNX Runtime."""
     global _BOOTSTRAPPED
     dirs = _find_nvidia_bin_dirs()
     added_paths: List[str] = []
@@ -72,6 +113,21 @@ def bootstrap_cuda_dlls(preload_onnxruntime: bool = True) -> List[str]:
 
         if new_prefix:
             os.environ["PATH"] = os.pathsep.join(new_prefix + path_parts)
+    else:
+        current_ld = os.environ.get("LD_LIBRARY_PATH", "")
+        ld_parts = [p for p in current_ld.split(os.pathsep) if p]
+        ld_set = set(ld_parts)
+        new_prefix = []
+        for d in dirs:
+            d_str = str(d)
+            added_paths.append(d_str)
+            if d_str not in ld_set:
+                new_prefix.append(d_str)
+                ld_set.add(d_str)
+        if new_prefix:
+            os.environ["LD_LIBRARY_PATH"] = os.pathsep.join(new_prefix + ld_parts)
+        if not _BOOTSTRAPPED:
+            _preload_linux_cuda_libs(dirs)
 
     if preload_onnxruntime and not _BOOTSTRAPPED:
         try:
