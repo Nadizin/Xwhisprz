@@ -118,7 +118,7 @@ export const PREVIEW_MODELS: ModelSpec[] = [
 const PREVIEW_HISTORY: HistoryEntry[] = [
   {
     timestamp: Date.now() / 1000 - 45,
-    text: "Teste de ditado local em tempo real no aplicativo Xwhisprzx.",
+    text: "Teste de ditado local em tempo real no aplicativo Xwhisprz.",
     model_id: "parakeet-tdt-0.6b-v3",
     model_name: "Parakeet v3",
     device: "cuda",
@@ -208,10 +208,10 @@ export async function invokeCmd<T>(cmd: string, args?: Record<string, unknown>):
   }
   if (cmd === "transcribe_file") {
     return {
-      text: "Teste de transcrição de arquivo local dentro do aplicativo Xwhisprzx.",
+      text: "Teste de transcrição de arquivo local dentro do aplicativo Xwhisprz.",
       segments: [
         { start: 0.0, end: 4.1, text: "Teste de transcrição de arquivo local" },
-        { start: 4.1, end: 8.6, text: "dentro do aplicativo Xwhisprzx." },
+        { start: 4.1, end: 8.6, text: "dentro do aplicativo Xwhisprz." },
       ],
       latency_ms: 399,
       audio_duration_s: 8.6,

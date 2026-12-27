@@ -55,14 +55,14 @@ jobs:
           if (-not $nsis) {
             throw "NSIS setup installer not found in src-tauri/target/release/bundle/nsis/"
           }
-          $setupOut = "release-assets/Xwhisprzx_${version}_x64-setup.exe"
+          $setupOut = "release-assets/Xwhisprz_${version}_x64-setup.exe"
           Copy-Item -Force $nsis.FullName $setupOut
 
-          $exePath = "src-tauri/target/release/xwhisprzx.exe"
+          $exePath = "src-tauri/target/release/xwhisprz.exe"
           if (-not (Test-Path $exePath)) {
             throw "Release executable not found at $exePath"
           }
-          $portableOut = "release-assets/Xwhisprzx_${version}_x64-portable.exe"
+          $portableOut = "release-assets/Xwhisprz_${version}_x64-portable.exe"
           Copy-Item -Force $exePath $portableOut
 
           foreach ($f in @($setupOut, $portableOut)) {
@@ -132,7 +132,7 @@ jobs:
             echo "AppImage not found in src-tauri/target/release/bundle/appimage/" >&2
             exit 1
           fi
-          APP_OUT="release-assets/Xwhisprzx_${VERSION}_amd64.AppImage"
+          APP_OUT="release-assets/Xwhisprz_${VERSION}_amd64.AppImage"
           cp -f "$APPIMAGE" "$APP_OUT"
           chmod +x "$APP_OUT"
 
@@ -141,7 +141,7 @@ jobs:
             echo "DEB not found in src-tauri/target/release/bundle/deb/" >&2
             exit 1
           fi
-          DEB_OUT="release-assets/Xwhisprzx_${VERSION}_amd64.deb"
+          DEB_OUT="release-assets/Xwhisprz_${VERSION}_amd64.deb"
           cp -f "$DEB" "$DEB_OUT"
 
           for f in "$APP_OUT" "$DEB_OUT"; do
@@ -187,10 +187,10 @@ jobs:
           TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
           VERSION="${TAG#v}"
 
-          SETUP="release-assets/Xwhisprzx_${VERSION}_x64-setup.exe"
-          PORTABLE="release-assets/Xwhisprzx_${VERSION}_x64-portable.exe"
-          APPIMAGE="release-assets/Xwhisprzx_${VERSION}_amd64.AppImage"
-          DEB="release-assets/Xwhisprzx_${VERSION}_amd64.deb"
+          SETUP="release-assets/Xwhisprz_${VERSION}_x64-setup.exe"
+          PORTABLE="release-assets/Xwhisprz_${VERSION}_x64-portable.exe"
+          APPIMAGE="release-assets/Xwhisprz_${VERSION}_amd64.AppImage"
+          DEB="release-assets/Xwhisprz_${VERSION}_amd64.deb"
 
           for f in "$SETUP" "$PORTABLE" "$APPIMAGE" "$DEB"; do
             if [[ ! -f "$f" ]]; then
@@ -209,16 +209,16 @@ jobs:
           version = os.environ["VERSION"]
           checksums = os.environ["CHECKSUMS"]
           notes = "\n".join([
-              f"Versão {tag} do Xwhisprzx com pacotes prontos para Windows e Linux.",
+              f"Versão {tag} do Xwhisprz com pacotes prontos para Windows e Linux.",
               "",
               "### Arquivos desta release",
               "",
-              f"* `Xwhisprzx_{version}_x64-setup.exe`: instalador padrão do Windows (menu Iniciar, atalhos e desinstalador). Dados e ambiente Python ficam em `%LOCALAPPDATA%\\Xwhisprzx`.",
-              f"* `Xwhisprzx_{version}_x64-portable.exe`: executável portátil do Windows sem instalação. Dados e ambiente Python ficam na pasta `data/` ao lado do arquivo.",
-              f"* `Xwhisprzx_{version}_amd64.AppImage`: pacote AppImage para Linux 64 bits. Dê permissão de execução (`chmod +x`) e abra direto.",
-              f"* `Xwhisprzx_{version}_amd64.deb`: pacote instalável para Debian, Ubuntu e derivados (`sudo dpkg -i`).",
+              f"* `Xwhisprz_{version}_x64-setup.exe`: instalador padrão do Windows (menu Iniciar, atalhos e desinstalador). Dados e ambiente Python ficam em `%LOCALAPPDATA%\\Xwhisprz`.",
+              f"* `Xwhisprz_{version}_x64-portable.exe`: executável portátil do Windows sem instalação. Dados e ambiente Python ficam na pasta `data/` ao lado do arquivo.",
+              f"* `Xwhisprz_{version}_amd64.AppImage`: pacote AppImage para Linux 64 bits. Dê permissão de execução (`chmod +x`) e abra direto.",
+              f"* `Xwhisprz_{version}_amd64.deb`: pacote instalável para Debian, Ubuntu e derivados (`sudo dpkg -i`).",
               "",
-              "Na primeira execução, o Xwhisprzx extrai o worker Python embutido e prepara automaticamente o ambiente virtual com `uv` (ou Python 3.12 + `pip`).",
+              "Na primeira execução, o Xwhisprz extrai o worker Python embutido e prepara automaticamente o ambiente virtual com `uv` (ou Python 3.12 + `pip`).",
               "",
               "### SHA-256",
               "",
@@ -232,13 +232,13 @@ jobs:
 
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release edit "$TAG" --repo "${{ github.repository }}" \
-              --title "Xwhisprzx ${TAG}" \
+              --title "Xwhisprz ${TAG}" \
               --notes-file release-notes.md
             gh release upload "$TAG" --repo "${{ github.repository }}" --clobber \
               "$SETUP" "$PORTABLE" "$APPIMAGE" "$DEB"
           else
             gh release create "$TAG" --repo "${{ github.repository }}" \
-              --title "Xwhisprzx ${TAG}" \
+              --title "Xwhisprz ${TAG}" \
               --notes-file release-notes.md \
               "$SETUP" "$PORTABLE" "$APPIMAGE" "$DEB"
           fi

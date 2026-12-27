@@ -130,15 +130,15 @@ pub fn resolve_data_dir() -> PathBuf {
     // Installed / AppImage mode
     #[cfg(windows)]
     let dir = std::env::var_os("LOCALAPPDATA")
-        .map(|p| PathBuf::from(p).join("Xwhisprzx"))
+        .map(|p| PathBuf::from(p).join("Xwhisprz"))
         .unwrap_or_else(|| exe_dir.clone());
 
     #[cfg(not(windows))]
     let dir = std::env::var_os("XDG_DATA_HOME")
-        .map(|p| PathBuf::from(p).join("xwhisprzx"))
+        .map(|p| PathBuf::from(p).join("xwhisprz"))
         .or_else(|| {
             std::env::var_os("HOME")
-                .map(|h| PathBuf::from(h).join(".local").join("share").join("xwhisprzx"))
+                .map(|h| PathBuf::from(h).join(".local").join("share").join("xwhisprz"))
         })
         .unwrap_or_else(|| exe_dir.clone());
 

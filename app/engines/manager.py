@@ -18,7 +18,7 @@ from app.engines.whisper_engine import WhisperEngine
 from app.hardware import HardwareProfile
 from app.models_catalog import get_model_spec
 
-logger = logging.getLogger("xwhisprzx.engine")
+logger = logging.getLogger("xwhisprz.engine")
 
 StatusCallback = Optional[Callable[[str, str, str], None]]  # (state, message, active_model_id)
 

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Xwhisprzx",
+  "productName": "Xwhisprz",
   "version": "2.0.0",
-  "identifier": "com.nadizin.xwhisprzx",
+  "identifier": "com.nadizin.xwhisprz",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Xwhisprzx",
+        "title": "Xwhisprz",
         "url": "index.html",
         "width": 820,
         "height": 600,
@@ -26,7 +26,7 @@
       },
       {
         "label": "pill",
-        "title": "Xwhisprzx HUD",
+        "title": "Xwhisprz HUD",
         "url": "pill.html",
         "width": 364,
         "height": 112,
