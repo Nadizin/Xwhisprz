@@ -1,6 +1,6 @@
 [package]
 name = "xwhisprz"
-version = "2.0.0"
+version = "2.0.1"
 description = "Ditado de voz local em tempo real para Windows"
 edition = "2021"
 

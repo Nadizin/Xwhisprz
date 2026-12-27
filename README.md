@@ -93,12 +93,12 @@ Se você quer apenas usar o programa, baixe os pacotes prontos na página de rel
 
 As versões compiladas ficam em [Releases](https://github.com/Nadizin/Xwhisprz/releases/latest):
 
-* `Xwhisprz_<versão>_x64-setup.exe`: instalador do Windows (menu Iniciar, atalhos e desinstalador). Os dados e o ambiente Python ficam em `%LOCALAPPDATA%\Xwhisprz`.
+* `Xwhisprz_<versão>_x64-setup.exe`: instalador do Windows com escolha entre todos os usuários (`Arquivos de Programas`) ou apenas o usuário atual (`%LOCALAPPDATA%\Xwhisprz`). Os dados e o ambiente Python ficam em `%LOCALAPPDATA%\Xwhisprz`.
 * `Xwhisprz_<versão>_x64-portable.exe`: executável portátil do Windows sem instalação. Os dados e o ambiente Python ficam na pasta `data/` ao lado do arquivo.
 * `Xwhisprz_<versão>_amd64.AppImage`: pacote AppImage para Linux 64 bits. Dê permissão de execução (`chmod +x`) e abra direto.
 * `Xwhisprz_<versão>_amd64.deb`: pacote instalável para Debian, Ubuntu e derivados (`sudo dpkg -i`).
 
-Na primeira execução de qualquer pacote, o Xwhisprz extrai o worker Python embutido e prepara automaticamente o ambiente virtual com `uv` (ou Python 3.12 + `pip`). No Linux, o ditado global usa X11; para colagem e área de transferência automáticas instale `xclip`/`xdotool` (X11) ou `wl-clipboard`/`wtype` (Wayland), e `zenity` ou `kdialog` para os diálogos de arquivo.
+Na primeira execução de qualquer pacote, o Xwhisprz extrai o worker Python embutido, detecta se há GPU NVIDIA e instala apenas as dependências necessárias (`--extra cuda` ou `--extra cpu`) via `uv` (com fallback limpo para Python 3.12 + `pip`). No Linux, o ditado global usa X11; para colagem e área de transferência automáticas instale `xclip`/`xdotool` (X11) ou `wl-clipboard`/`wtype` (Wayland), e `zenity` ou `kdialog` para os diálogos de arquivo.
 
 ### Pré-requisitos
 
