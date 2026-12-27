@@ -1,11 +1,11 @@
 [package]
-name = "xwhisprzx"
+name = "xwhisprz"
 version = "2.0.0"
 description = "Ditado de voz local em tempo real para Windows"
 edition = "2021"
 
 [lib]
-name = "xwhisprzx_lib"
+name = "xwhisprz_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

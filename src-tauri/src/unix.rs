@@ -15,7 +15,7 @@ fn pid_lock_path() -> PathBuf {
     let base = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/tmp"));
-    base.join("xwhisprzx.pid")
+    base.join("xwhisprz.pid")
 }
 
 /// Ensures only one instance runs via a PID file under $XDG_RUNTIME_DIR or /tmp.

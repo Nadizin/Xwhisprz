@@ -7,21 +7,21 @@
 
 <br />
 <div align="center">
-  <a href="https://github.com/Nadizin/Xwhisprzx">
-    <img src="assets/app_icon.png" alt="Logo Xwhisprzx" width="80" height="80">
+  <a href="https://github.com/Nadizin/Xwhisprz">
+    <img src="assets/app_icon.png" alt="Logo Xwhisprz" width="80" height="80">
   </a>
 
-  <h3 align="center">Xwhisprzx</h3>
+  <h3 align="center">Xwhisprz</h3>
 
   <p align="center">
     Aplicativo desktop de ditado em tempo real e transcrição local para Windows, com pílula flutuante minimalista, NVIDIA Parakeet TDT e Faster-Whisper.
     <br />
-    <a href="https://github.com/Nadizin/Xwhisprzx/releases/latest"><strong>Baixar Release »</strong></a>
+    <a href="https://github.com/Nadizin/Xwhisprz/releases/latest"><strong>Baixar Release »</strong></a>
     <br />
     <br />
-    <a href="https://github.com/Nadizin/Xwhisprzx/issues/new?labels=bug">Reportar Bug</a>
+    <a href="https://github.com/Nadizin/Xwhisprz/issues/new?labels=bug">Reportar Bug</a>
     &middot;
-    <a href="https://github.com/Nadizin/Xwhisprzx/issues/new?labels=enhancement">Sugerir Melhoria</a>
+    <a href="https://github.com/Nadizin/Xwhisprz/issues/new?labels=enhancement">Sugerir Melhoria</a>
   </p>
 </div>
 
@@ -51,11 +51,11 @@
 
 ## Sobre o Projeto
 
-[![Tela de modelos do Xwhisprzx][product-screenshot]](https://github.com/Nadizin/Xwhisprzx)
+[![Tela de modelos do Xwhisprz][product-screenshot]](https://github.com/Nadizin/Xwhisprz)
 
-O Xwhisprzx é um aplicativo local de ditado e transcrição para Windows. A ideia surgiu de uma necessidade prática: ditar em qualquer janela com baixa latência, sem depender de nuvem e com uma interface discreta inspirada na pílula flutuante do HyperWhisper.
+O Xwhisprz é um aplicativo local de ditado e transcrição para Windows. A ideia surgiu de uma necessidade prática: ditar em qualquer janela com baixa latência, sem depender de nuvem e com uma interface discreta inspirada na pílula flutuante do HyperWhisper.
 
-Na prática, o programa roda como um executável nativo em Tauri v2 e Rust (`Xwhisprzx.exe`), responsável pela interface, captura de áudio em 16 kHz (`cpal` + FFT), atalho global, colagem no cursor e gerenciamento da bandeja. A inferência fica isolada em um worker Python (`engine_worker.py`) iniciado em segundo plano sem janela de terminal e preso ao processo principal via Windows Job Object, evitando processos órfãos ao fechar o aplicativo.
+Na prática, o programa roda como um executável nativo em Tauri v2 e Rust (`Xwhisprz.exe`), responsável pela interface, captura de áudio em 16 kHz (`cpal` + FFT), atalho global, colagem no cursor e gerenciamento da bandeja. A inferência fica isolada em um worker Python (`engine_worker.py`) iniciado em segundo plano sem janela de terminal e preso ao processo principal via Windows Job Object, evitando processos órfãos ao fechar o aplicativo.
 
 Entre os recursos presentes no código atual estão:
 
@@ -91,14 +91,14 @@ Se você quer apenas usar o programa, baixe os pacotes prontos na página de rel
 
 ### Download
 
-As versões compiladas ficam em [Releases](https://github.com/Nadizin/Xwhisprzx/releases/latest):
+As versões compiladas ficam em [Releases](https://github.com/Nadizin/Xwhisprz/releases/latest):
 
-* `Xwhisprzx_<versão>_x64-setup.exe`: instalador do Windows (menu Iniciar, atalhos e desinstalador). Os dados e o ambiente Python ficam em `%LOCALAPPDATA%\Xwhisprzx`.
-* `Xwhisprzx_<versão>_x64-portable.exe`: executável portátil do Windows sem instalação. Os dados e o ambiente Python ficam na pasta `data/` ao lado do arquivo.
-* `Xwhisprzx_<versão>_amd64.AppImage`: pacote AppImage para Linux 64 bits. Dê permissão de execução (`chmod +x`) e abra direto.
-* `Xwhisprzx_<versão>_amd64.deb`: pacote instalável para Debian, Ubuntu e derivados (`sudo dpkg -i`).
+* `Xwhisprz_<versão>_x64-setup.exe`: instalador do Windows (menu Iniciar, atalhos e desinstalador). Os dados e o ambiente Python ficam em `%LOCALAPPDATA%\Xwhisprz`.
+* `Xwhisprz_<versão>_x64-portable.exe`: executável portátil do Windows sem instalação. Os dados e o ambiente Python ficam na pasta `data/` ao lado do arquivo.
+* `Xwhisprz_<versão>_amd64.AppImage`: pacote AppImage para Linux 64 bits. Dê permissão de execução (`chmod +x`) e abra direto.
+* `Xwhisprz_<versão>_amd64.deb`: pacote instalável para Debian, Ubuntu e derivados (`sudo dpkg -i`).
 
-Na primeira execução de qualquer pacote, o Xwhisprzx extrai o worker Python embutido e prepara automaticamente o ambiente virtual com `uv` (ou Python 3.12 + `pip`). No Linux, o ditado global usa X11; para colagem e área de transferência automáticas instale `xclip`/`xdotool` (X11) ou `wl-clipboard`/`wtype` (Wayland), e `zenity` ou `kdialog` para os diálogos de arquivo.
+Na primeira execução de qualquer pacote, o Xwhisprz extrai o worker Python embutido e prepara automaticamente o ambiente virtual com `uv` (ou Python 3.12 + `pip`). No Linux, o ditado global usa X11; para colagem e área de transferência automáticas instale `xclip`/`xdotool` (X11) ou `wl-clipboard`/`wtype` (Wayland), e `zenity` ou `kdialog` para os diálogos de arquivo.
 
 ### Pré-requisitos
 
@@ -113,8 +113,8 @@ Na primeira execução de qualquer pacote, o Xwhisprzx extrai o worker Python em
 
 1. Clone o repositório:
    ```sh
-   git clone https://github.com/Nadizin/Xwhisprzx.git
-   cd Xwhisprzx
+   git clone https://github.com/Nadizin/Xwhisprz.git
+   cd Xwhisprz
    ```
 
 2. Crie o ambiente Python e instale as dependências de inferência:
@@ -127,18 +127,18 @@ Na primeira execução de qualquer pacote, o Xwhisprzx extrai o worker Python em
    npm install
    ```
 
-4. Gere a interface e o executável `Xwhisprzx.exe`:
+4. Gere a interface e o executável `Xwhisprz.exe`:
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1
    ```
 
-O script cria `Xwhisprzx.exe` e copia `WebView2Loader.dll` (necessária no build `x86_64-pc-windows-gnu`) para a raiz do projeto. Em seguida, basta abrir o `Xwhisprzx.exe` mantendo a pasta `.venv` e o arquivo `engine_worker.py` no mesmo diretório.
+O script cria `Xwhisprz.exe` e copia `WebView2Loader.dll` (necessária no build `x86_64-pc-windows-gnu`) para a raiz do projeto. Em seguida, basta abrir o `Xwhisprz.exe` mantendo a pasta `.venv` e o arquivo `engine_worker.py` no mesmo diretório.
 
 <p align="right">(<a href="#readme-top">voltar ao topo</a>)</p>
 
 ## Uso
 
-Ao abrir o `Xwhisprzx.exe`, o worker detecta o hardware e carrega o modelo configurado (ou o recomendado automaticamente). As configurações e o histórico ficam salvos em `config.json` e `history.json` ao lado do executável.
+Ao abrir o `Xwhisprz.exe`, o worker detecta o hardware e carrega o modelo configurado (ou o recomendado automaticamente). As configurações e o histórico ficam salvos em `config.json` e `history.json` ao lado do executável.
 
 * **Ditado global:** pressione `Ctrl Direito` em qualquer janela para iniciar a gravação e ver a pílula flutuante; pressione novamente para parar, transcrever e colar no cursor (ou use o modo **Segurar para falar**). Pressione `Esc` para cancelar a gravação.
 * **Atalhos alternativos:** nas configurações existem sugestões que evitam conflitos comuns do Windows (como `Alt + Space`), incluindo `Ctrl + Win`, `Ctrl + Win + Space`, `Alt Direito`, `Ctrl + Shift + Space` e `F9`, além da captura de qualquer tecla ou combinação personalizada.
@@ -160,7 +160,7 @@ Ao abrir o `Xwhisprzx.exe`, o worker detecta o hardware e carrega o modelo confi
 ├── assets/                  # Ícone SVG/PNG/ICO monocromático e captura de tela
 ├── scripts/
 │   ├── benchmark_verify.py  # Script de benchmark dos modelos em áudio local
-│   ├── build_exe.ps1        # Build completo do frontend e do Xwhisprzx.exe
+│   ├── build_exe.ps1        # Build completo do frontend e do Xwhisprz.exe
 │   └── generate_icon.py     # Geração do ICO (BMP 7 tamanhos) e PNGs do Tauri
 ├── src/
 │   ├── components/          # Views (Transcrever, Modelos, Configurações, Histórico) e waveform
@@ -189,19 +189,19 @@ Distribuído sob a licença MIT. Consulte [LICENSE](LICENSE) para mais informaç
 
 Nadizin: [github.com/Nadizin](https://github.com/Nadizin)
 
-Link do projeto: [https://github.com/Nadizin/Xwhisprzx](https://github.com/Nadizin/Xwhisprzx)
+Link do projeto: [https://github.com/Nadizin/Xwhisprz](https://github.com/Nadizin/Xwhisprz)
 
 <p align="right">(<a href="#readme-top">voltar ao topo</a>)</p>
 
 <!-- MARKDOWN LINKS & IMAGES -->
-[stars-shield]: https://img.shields.io/github/stars/Nadizin/Xwhisprzx.svg?style=for-the-badge
-[stars-url]: https://github.com/Nadizin/Xwhisprzx/stargazers
-[issues-shield]: https://img.shields.io/github/issues/Nadizin/Xwhisprzx.svg?style=for-the-badge
-[issues-url]: https://github.com/Nadizin/Xwhisprzx/issues
-[release-shield]: https://img.shields.io/github/v/release/Nadizin/Xwhisprzx.svg?style=for-the-badge
-[release-url]: https://github.com/Nadizin/Xwhisprzx/releases/latest
-[license-shield]: https://img.shields.io/github/license/Nadizin/Xwhisprzx.svg?style=for-the-badge
-[license-url]: https://github.com/Nadizin/Xwhisprzx/blob/main/LICENSE
+[stars-shield]: https://img.shields.io/github/stars/Nadizin/Xwhisprz.svg?style=for-the-badge
+[stars-url]: https://github.com/Nadizin/Xwhisprz/stargazers
+[issues-shield]: https://img.shields.io/github/issues/Nadizin/Xwhisprz.svg?style=for-the-badge
+[issues-url]: https://github.com/Nadizin/Xwhisprz/issues
+[release-shield]: https://img.shields.io/github/v/release/Nadizin/Xwhisprz.svg?style=for-the-badge
+[release-url]: https://github.com/Nadizin/Xwhisprz/releases/latest
+[license-shield]: https://img.shields.io/github/license/Nadizin/Xwhisprz.svg?style=for-the-badge
+[license-url]: https://github.com/Nadizin/Xwhisprz/blob/main/LICENSE
 [product-screenshot]: assets/screenshot.png
 
 [Tauri-badge]: https://img.shields.io/badge/Tauri-24C8DB?style=for-the-badge&logo=tauri&logoColor=white

@@ -7,7 +7,7 @@ __pycache__/
 # Saídas de build
 dist/
 src-tauri/target/
-Xwhisprzx.exe
+Xwhisprz.exe
 WebView2Loader.dll
 
 # Dados locais do usuário
