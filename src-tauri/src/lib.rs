@@ -1,7 +1,15 @@
 mod audio;
 mod config;
 mod engine_bridge;
+#[cfg(windows)]
 mod win32;
+#[cfg(not(windows))]
+mod unix;
+
+#[cfg(windows)]
+use win32 as platform;
+#[cfg(not(windows))]
+use unix as platform;
 
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -18,11 +26,13 @@ use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use audio::{list_input_devices, play_chime, trim_silence, AudioInputDevice, AudioRecorder, NUM_BARS};
 use config::{AppConfig, ConfigStore, HistoryEntry};
 use engine_bridge::EngineBridge;
-use win32::{
-    apply_no_activate, format_hotkey_display, get_cursor_monitor_work_area, hide_pill, inject_text,
-    normalize_hotkey, set_app_user_model_id, set_clipboard_text, set_hotkey_suppressed,
-    show_pill_no_activate, start_hotkey_hook, update_hotkey, HotkeyEvent,
+use platform::{
+    apply_no_activate, format_hotkey_display, hide_pill, inject_text, normalize_hotkey,
+    set_app_user_model_id, set_clipboard_text, set_hotkey_suppressed, show_pill_no_activate,
+    start_hotkey_hook, update_hotkey, HotkeyEvent,
 };
+#[cfg(windows)]
+use win32::get_cursor_monitor_work_area;
 
 const PILL_W: i32 = 364;
 const PILL_H: i32 = 112;
@@ -179,20 +189,45 @@ impl Drop for BusyResetGuard {
 }
 
 fn pill_hwnd(app: &AppHandle) -> isize {
-    app.get_webview_window("pill")
-        .and_then(|w| w.hwnd().ok())
-        .map(|h| h.0 as isize)
-        .unwrap_or(0)
+    #[cfg(windows)]
+    {
+        return app
+            .get_webview_window("pill")
+            .and_then(|w| w.hwnd().ok())
+            .map(|h| h.0 as isize)
+            .unwrap_or(0);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        0
+    }
 }
 
-fn compute_pill_coords(cfg: &AppConfig) -> (i32, i32) {
+fn compute_pill_coords(app: &AppHandle, cfg: &AppConfig) -> (i32, i32) {
     if let Some([x, y]) = cfg.pill_position {
         return (x, y);
     }
-    let (left, _top, right, bottom) = get_cursor_monitor_work_area();
-    let x = left + ((right - left) - PILL_W) / 2;
-    let y = bottom - PILL_H - 24;
-    (x, y)
+    #[cfg(windows)]
+    {
+        let (left, _top, right, bottom) = get_cursor_monitor_work_area();
+        let x = left + ((right - left) - PILL_W) / 2;
+        let y = bottom - PILL_H - 24;
+        return (x, y);
+    }
+    #[cfg(not(windows))]
+    {
+        if let Ok(Some(mon)) = app.primary_monitor() {
+            let pos = mon.position();
+            let size = mon.size();
+            let x = pos.x + ((size.width as i32) - PILL_W) / 2;
+            let y = pos.y + (size.height as i32) - PILL_H - 48;
+            return (x, y);
+        }
+        let _ = app;
+        let (left, _top, right, bottom) = platform::get_cursor_monitor_work_area();
+        (left + ((right - left) - PILL_W) / 2, bottom - PILL_H - 24)
+    }
 }
 
 fn sync_tray_checks(app: &AppHandle) {
@@ -236,15 +271,35 @@ fn sync_tray_checks(app: &AppHandle) {
 fn show_pill_window(app: &AppHandle) {
     let state = app.state::<Arc<AppState>>();
     let cfg = state.store.lock().map(|s| s.config.clone()).unwrap_or_default();
-    let (x, y) = compute_pill_coords(&cfg);
-    let hwnd = pill_hwnd(app);
-    apply_no_activate(hwnd);
-    show_pill_no_activate(hwnd, x, y);
+    let (x, y) = compute_pill_coords(app, &cfg);
+    #[cfg(windows)]
+    {
+        let hwnd = pill_hwnd(app);
+        apply_no_activate(hwnd);
+        show_pill_no_activate(hwnd, x, y);
+    }
+    #[cfg(not(windows))]
+    {
+        if let Some(win) = app.get_webview_window("pill") {
+            let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
+            let _ = win.set_always_on_top(true);
+            let _ = win.show();
+        }
+    }
 }
 
 fn hide_pill_window(app: &AppHandle) {
-    let hwnd = pill_hwnd(app);
-    hide_pill(hwnd);
+    #[cfg(windows)]
+    {
+        let hwnd = pill_hwnd(app);
+        hide_pill(hwnd);
+    }
+    #[cfg(not(windows))]
+    {
+        if let Some(win) = app.get_webview_window("pill") {
+            let _ = win.hide();
+        }
+    }
 }
 
 fn shutdown_and_exit(app: &AppHandle) {
@@ -275,10 +330,19 @@ fn shutdown_and_exit(app: &AppHandle) {
 }
 
 fn main_hwnd(app: &AppHandle) -> isize {
-    app.get_webview_window("main")
-        .and_then(|w| w.hwnd().ok())
-        .map(|h| h.0 as isize)
-        .unwrap_or(0)
+    #[cfg(windows)]
+    {
+        return app
+            .get_webview_window("main")
+            .and_then(|w| w.hwnd().ok())
+            .map(|h| h.0 as isize)
+            .unwrap_or(0);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        0
+    }
 }
 
 fn do_start_dictation(app: &AppHandle) {
@@ -1287,7 +1351,7 @@ fn file_info_json(path_str: &str) -> Result<Value, String> {
 #[tauri::command(rename_all = "snake_case")]
 fn pick_media_file(app: AppHandle) -> Option<Value> {
     let owner = main_hwnd(&app);
-    let picked = win32::pick_media_file_dialog(owner)?;
+    let picked = platform::pick_media_file_dialog(owner)?;
     file_info_json(&picked).ok()
 }
 
@@ -1398,7 +1462,7 @@ fn save_text_file(
     ext: String,
 ) -> Result<Option<String>, String> {
     let owner = main_hwnd(&app);
-    let Some(path) = win32::save_text_file_dialog(owner, &default_name, &ext) else {
+    let Some(path) = platform::save_text_file_dialog(owner, &default_name, &ext) else {
         return Ok(None);
     };
     std::fs::write(&path, content.as_bytes())
@@ -1544,15 +1608,12 @@ pub fn run() {
     set_app_user_model_id("Nadizin.Xwhisprzx.Desktop");
 
     let Some(_single_instance_mutex) =
-        win32::acquire_single_instance("Local\\Nadizin_Xwhisprzx_SingleInstance", "Xwhisprzx")
+        platform::acquire_single_instance("Local\\Nadizin_Xwhisprzx_SingleInstance", "Xwhisprzx")
     else {
         return;
     };
 
-    let base_dir = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
-        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+    let base_dir = config::resolve_data_dir();
 
     let store = ConfigStore::load(&base_dir);
     let init_hotkey = store.config.hotkey.clone();
@@ -1600,9 +1661,19 @@ pub fn run() {
             if let Some(main_win) = app_h.get_webview_window("main") {
                 let _ = main_win.set_background_color(Some(theme_bg_color(&init_theme)));
             }
-            let phwnd = pill_hwnd(&app_h);
-            apply_no_activate(phwnd);
-            hide_pill(phwnd);
+            #[cfg(windows)]
+            {
+                let phwnd = pill_hwnd(&app_h);
+                apply_no_activate(phwnd);
+                hide_pill(phwnd);
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = (pill_hwnd(&app_h), apply_no_activate, hide_pill, show_pill_no_activate);
+                if let Some(pill_win) = app_h.get_webview_window("pill") {
+                    let _ = pill_win.hide();
+                }
+            }
 
             if start_minimized {
                 if let Some(win) = app_h.get_webview_window("main") {

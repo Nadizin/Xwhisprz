@@ -2,6 +2,7 @@
 
 [![Stargazers][stars-shield]][stars-url]
 [![Issues][issues-shield]][issues-url]
+[![Release][release-shield]][release-url]
 [![License][license-shield]][license-url]
 
 <br />
@@ -15,7 +16,7 @@
   <p align="center">
     Aplicativo desktop de ditado em tempo real e transcrição local para Windows, com pílula flutuante minimalista, NVIDIA Parakeet TDT e Faster-Whisper.
     <br />
-    <a href="https://github.com/Nadizin/Xwhisprzx"><strong>Explorar documentação »</strong></a>
+    <a href="https://github.com/Nadizin/Xwhisprzx/releases/latest"><strong>Baixar Release »</strong></a>
     <br />
     <br />
     <a href="https://github.com/Nadizin/Xwhisprzx/issues/new?labels=bug">Reportar Bug</a>
@@ -36,6 +37,7 @@
     <li>
       <a href="#comecando">Começando</a>
       <ul>
+        <li><a href="#download">Download</a></li>
         <li><a href="#pre-requisitos">Pré-requisitos</a></li>
         <li><a href="#instalacao">Instalação</a></li>
       </ul>
@@ -85,7 +87,18 @@ Vale notar que o `Parakeet TDT 0.6B v3` entrega a menor latência em GPU e já d
 
 ## Começando
 
-Para compilar o `Xwhisprzx.exe` localmente no Windows, confira os pré-requisitos e siga os passos abaixo.
+Se você quer apenas usar o programa, baixe os pacotes prontos na página de releases. Para compilar a partir do código-fonte no Windows ou no Linux, siga os passos abaixo.
+
+### Download
+
+As versões compiladas ficam em [Releases](https://github.com/Nadizin/Xwhisprzx/releases/latest):
+
+* `Xwhisprzx_<versão>_x64-setup.exe`: instalador do Windows (menu Iniciar, atalhos e desinstalador). Os dados e o ambiente Python ficam em `%LOCALAPPDATA%\Xwhisprzx`.
+* `Xwhisprzx_<versão>_x64-portable.exe`: executável portátil do Windows sem instalação. Os dados e o ambiente Python ficam na pasta `data/` ao lado do arquivo.
+* `Xwhisprzx_<versão>_amd64.AppImage`: pacote AppImage para Linux 64 bits. Dê permissão de execução (`chmod +x`) e abra direto.
+* `Xwhisprzx_<versão>_amd64.deb`: pacote instalável para Debian, Ubuntu e derivados (`sudo dpkg -i`).
+
+Na primeira execução de qualquer pacote, o Xwhisprzx extrai o worker Python embutido e prepara automaticamente o ambiente virtual com `uv` (ou Python 3.12 + `pip`). No Linux, o ditado global usa X11; para colagem e área de transferência automáticas instale `xclip`/`xdotool` (X11) ou `wl-clipboard`/`wtype` (Wayland), e `zenity` ou `kdialog` para os diálogos de arquivo.
 
 ### Pré-requisitos
 
@@ -185,6 +198,8 @@ Link do projeto: [https://github.com/Nadizin/Xwhisprzx](https://github.com/Nadiz
 [stars-url]: https://github.com/Nadizin/Xwhisprzx/stargazers
 [issues-shield]: https://img.shields.io/github/issues/Nadizin/Xwhisprzx.svg?style=for-the-badge
 [issues-url]: https://github.com/Nadizin/Xwhisprzx/issues
+[release-shield]: https://img.shields.io/github/v/release/Nadizin/Xwhisprzx.svg?style=for-the-badge
+[release-url]: https://github.com/Nadizin/Xwhisprzx/releases/latest
 [license-shield]: https://img.shields.io/github/license/Nadizin/Xwhisprzx.svg?style=for-the-badge
 [license-url]: https://github.com/Nadizin/Xwhisprzx/blob/main/LICENSE
 [product-screenshot]: assets/screenshot.png

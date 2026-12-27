@@ -4,9 +4,9 @@
   "version": "2.0.0",
   "identifier": "com.nadizin.xwhisprzx",
   "build": {
-    "beforeDevCommand": "npm.cmd run dev",
+    "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm.cmd run build",
+    "beforeBuildCommand": "npm run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -45,13 +45,29 @@
     }
   },
   "bundle": {
-    "active": false,
+    "active": true,
+    "targets": ["nsis", "appimage", "deb"],
+    "publisher": "Nadizin",
+    "category": "Utility",
+    "shortDescription": "Ditado de voz local em tempo real e transcrição de áudio",
+    "createUpdaterArtifacts": false,
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.ico",
       "icons/icon.png"
-    ]
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["PortugueseBR", "English"]
+      }
+    },
+    "linux": {
+      "deb": {
+        "depends": ["xdg-utils"]
+      }
+    }
   }
 }

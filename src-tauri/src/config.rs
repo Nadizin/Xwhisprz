@@ -99,6 +99,53 @@ pub struct HistoryEntry {
     pub audio_duration_s: f64,
 }
 
+pub fn resolve_data_dir() -> PathBuf {
+    let exe_path = std::env::current_exe().ok();
+    let exe_dir = exe_path
+        .as_ref()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+
+    // Workspace/dev mode: engine_worker.py lives right next to the binary
+    if exe_dir.join("engine_worker.py").is_file() {
+        return exe_dir;
+    }
+
+    // Portable mode: filename contains "portable", .portable marker, or existing data/ folder
+    let exe_name_lower = exe_path
+        .as_ref()
+        .and_then(|p| p.file_name())
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    if exe_name_lower.contains("portable")
+        || exe_dir.join(".portable").is_file()
+        || exe_dir.join("data").is_dir()
+    {
+        let dir = exe_dir.join("data");
+        let _ = fs::create_dir_all(&dir);
+        return dir;
+    }
+
+    // Installed / AppImage mode
+    #[cfg(windows)]
+    let dir = std::env::var_os("LOCALAPPDATA")
+        .map(|p| PathBuf::from(p).join("Xwhisprzx"))
+        .unwrap_or_else(|| exe_dir.clone());
+
+    #[cfg(not(windows))]
+    let dir = std::env::var_os("XDG_DATA_HOME")
+        .map(|p| PathBuf::from(p).join("xwhisprzx"))
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .map(|h| PathBuf::from(h).join(".local").join("share").join("xwhisprzx"))
+        })
+        .unwrap_or_else(|| exe_dir.clone());
+
+    let _ = fs::create_dir_all(&dir);
+    dir
+}
+
 pub struct ConfigStore {
     config_path: PathBuf,
     history_path: PathBuf,
@@ -109,6 +156,7 @@ pub struct ConfigStore {
 
 impl ConfigStore {
     pub fn load(base_dir: &Path) -> Self {
+        let _ = fs::create_dir_all(base_dir);
         let config_path = base_dir.join("config.json");
         let history_path = base_dir.join("history.json");
 
