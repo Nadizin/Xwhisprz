@@ -86,6 +86,16 @@ def _detect_cpu_name() -> str:
                     return str(name).strip()
         except Exception:
             pass
+    else:
+        try:
+            with open("/proc/cpuinfo", "r", encoding="utf-8", errors="ignore") as f:
+                for line in f:
+                    if line.startswith("model name"):
+                        _, _, val = line.partition(":")
+                        if val.strip():
+                            return val.strip()
+        except Exception:
+            pass
     return platform.processor() or "CPU"
 
 
@@ -109,6 +119,17 @@ def _detect_ram_gb() -> float:
             stat.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
             if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat)):
                 return round(stat.ullTotalPhys / (1024 ** 3), 1)
+        except Exception:
+            pass
+    else:
+        try:
+            with open("/proc/meminfo", "r", encoding="utf-8", errors="ignore") as f:
+                for line in f:
+                    if line.startswith("MemTotal:"):
+                        parts = line.split()
+                        if len(parts) >= 2:
+                            kb = float(parts[1])
+                            return round(kb / (1024.0 * 1024.0), 1)
         except Exception:
             pass
     return 0.0
