@@ -57,6 +57,9 @@ export function App() {
   const [microphones, setMicrophones] = useState<AudioInputDevice[]>(
     preview ? PREVIEW_BOOTSTRAP.microphones : [],
   );
+  const [outputDevices, setOutputDevices] = useState<AudioInputDevice[]>(
+    preview ? PREVIEW_BOOTSTRAP.output_devices : [],
+  );
   const [engineStatus, setEngineStatus] = useState<EngineStatus>(
     preview
       ? PREVIEW_BOOTSTRAP.engine_status
@@ -103,6 +106,7 @@ export function App() {
         if (boot.engine_status) setEngineStatus(boot.engine_status);
         setIsRecording(Boolean(boot.is_recording));
         if (boot.microphones) setMicrophones(boot.microphones);
+        if (boot.output_devices) setOutputDevices(boot.output_devices);
       } catch (err) {
         if (mounted) {
           setEngineStatus({
@@ -252,6 +256,11 @@ export function App() {
     if (list) setMicrophones(list);
   }, []);
 
+  const handleRefreshOutputs = useCallback(async () => {
+    const list = await invokeCmd<AudioInputDevice[]>("list_output_devices");
+    if (list) setOutputDevices(list);
+  }, []);
+
   const handleClearHistory = useCallback(async () => {
     const removed = await invokeCmd<number>("clear_history");
     setHistory([]);
@@ -354,6 +363,8 @@ export function App() {
             engineStatus={engineStatus}
             language={config.language}
             theme={config.theme || "mono"}
+            outputDevices={outputDevices}
+            onRefreshOutputs={handleRefreshOutputs}
             onOpenModels={() => setTab("models")}
           />
         )}

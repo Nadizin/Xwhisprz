@@ -17,6 +17,7 @@ export interface AppConfig {
   idle_unload_minutes: number;
   minimize_to_tray: boolean;
   minimized_notice_shown: boolean;
+  launch_at_startup: boolean;
 }
 
 export interface HardwareProfile {
@@ -93,6 +94,7 @@ export interface BootstrapState {
   engine_status: EngineStatus;
   is_recording: boolean;
   microphones: AudioInputDevice[];
+  output_devices: AudioInputDevice[];
 }
 
 export interface PillStatePayload {

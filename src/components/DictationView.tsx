@@ -368,8 +368,17 @@ export function DictationView({
       </div>
 
       <div className="settings-group">
-        <h3 className="group-heading">Janela e bandeja</h3>
+        <h3 className="group-heading">Sistema e bandeja</h3>
         <div className="checkbox-list">
+          <label className="checkbox-row" htmlFor="chk-launch-startup">
+            <input
+              id="chk-launch-startup"
+              type="checkbox"
+              checked={config.launch_at_startup ?? false}
+              onChange={(e) => onUpdate({ launch_at_startup: e.target.checked })}
+            />
+            Iniciar automaticamente com o sistema (minimizado na bandeja)
+          </label>
           <label className="checkbox-row" htmlFor="chk-minimize-tray">
             <input
               id="chk-minimize-tray"
@@ -381,7 +390,7 @@ export function DictationView({
           </label>
         </div>
         <p className="field-hint">
-          Quando desativado, fechar a janela encerra o aplicativo por completo e descarrega os modelos da memória.
+          Ao iniciar com o sistema, o aplicativo abre direto na bandeja do relógio. Quando minimizar para a bandeja está desativado, fechar a janela encerra o aplicativo por completo e descarrega os modelos da memória.
         </p>
       </div>
     </section>

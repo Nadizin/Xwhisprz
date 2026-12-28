@@ -8,8 +8,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{
-    CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, HWND, LPARAM, LRESULT, POINT, RECT,
-    WPARAM,
+    CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, HANDLE,
+    HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
 };
 use windows_sys::Win32::Graphics::Dwm::{
     DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE,
@@ -27,6 +27,10 @@ use windows_sys::Win32::System::JobObjects::{
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+use windows_sys::Win32::System::Registry::{
+    RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
+    HKEY, HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ,
+};
 use windows_sys::Win32::System::Threading::{
     CreateMutexW, OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE,
 };
@@ -46,6 +50,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 const CF_UNICODETEXT: u32 = 13;
+const AUTOSTART_RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+const AUTOSTART_VALUE_NAME: &str = "Xwhisprz";
 
 fn wide(s: &str) -> Vec<u16> {
     OsStr::new(s).encode_wide().chain(Some(0)).collect()
@@ -55,6 +61,111 @@ pub fn set_app_user_model_id(id: &str) {
     let w = wide(id);
     unsafe {
         let _ = SetCurrentProcessExplicitAppUserModelID(w.as_ptr());
+    }
+}
+
+pub fn is_autostart_enabled() -> bool {
+    let subkey_w = wide(AUTOSTART_RUN_KEY);
+    let value_w = wide(AUTOSTART_VALUE_NAME);
+    unsafe {
+        let mut hkey: HKEY = std::ptr::null_mut();
+        let open_status = RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            subkey_w.as_ptr(),
+            0,
+            KEY_QUERY_VALUE,
+            &mut hkey,
+        );
+        if open_status != ERROR_SUCCESS {
+            return false;
+        }
+        let status = RegQueryValueExW(
+            hkey,
+            value_w.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        );
+        RegCloseKey(hkey);
+        status == ERROR_SUCCESS
+    }
+}
+
+pub fn set_autostart(enabled: bool) -> Result<(), String> {
+    let subkey_w = wide(AUTOSTART_RUN_KEY);
+    let value_w = wide(AUTOSTART_VALUE_NAME);
+    unsafe {
+        if enabled {
+            let exe_path = std::env::current_exe()
+                .map_err(|e| format!("Falha ao obter caminho do executável: {e}"))?;
+            let exe_str = exe_path
+                .to_str()
+                .ok_or_else(|| "Caminho do executável contém caracteres inválidos.".to_string())?;
+            let clean_exe = exe_str.strip_prefix(r"\\?\").unwrap_or(exe_str);
+            let cmd_val = format!("\"{clean_exe}\" --minimized");
+            let data_w = wide(&cmd_val);
+            let data_bytes = (data_w.len() * std::mem::size_of::<u16>()) as u32;
+
+            let mut hkey: HKEY = std::ptr::null_mut();
+            let create_status = RegCreateKeyExW(
+                HKEY_CURRENT_USER,
+                subkey_w.as_ptr(),
+                0,
+                std::ptr::null(),
+                REG_OPTION_NON_VOLATILE,
+                KEY_SET_VALUE,
+                std::ptr::null(),
+                &mut hkey,
+                std::ptr::null_mut(),
+            );
+            if create_status != ERROR_SUCCESS {
+                return Err(format!(
+                    "Falha ao abrir chave de inicialização do Windows (código {create_status})."
+                ));
+            }
+            let set_status = RegSetValueExW(
+                hkey,
+                value_w.as_ptr(),
+                0,
+                REG_SZ,
+                data_w.as_ptr() as *const u8,
+                data_bytes,
+            );
+            RegCloseKey(hkey);
+            if set_status != ERROR_SUCCESS {
+                return Err(format!(
+                    "Falha ao registrar inicialização automática (código {set_status})."
+                ));
+            }
+            Ok(())
+        } else {
+            let mut hkey: HKEY = std::ptr::null_mut();
+            let open_status = RegOpenKeyExW(
+                HKEY_CURRENT_USER,
+                subkey_w.as_ptr(),
+                0,
+                KEY_SET_VALUE,
+                &mut hkey,
+            );
+            if open_status == ERROR_FILE_NOT_FOUND {
+                return Ok(());
+            }
+            if open_status != ERROR_SUCCESS {
+                return Err(format!(
+                    "Falha ao abrir chave de inicialização do Windows (código {open_status})."
+                ));
+            }
+            let del_status = RegDeleteValueW(hkey, value_w.as_ptr());
+            RegCloseKey(hkey);
+            if del_status == ERROR_SUCCESS || del_status == ERROR_FILE_NOT_FOUND {
+                Ok(())
+            } else {
+                Err(format!(
+                    "Falha ao remover inicialização automática (código {del_status})."
+                ))
+            }
+        }
     }
 }
 

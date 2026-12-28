@@ -23,13 +23,16 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::window::Color;
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
-use audio::{list_input_devices, play_chime, trim_silence, AudioInputDevice, AudioRecorder, NUM_BARS};
+use audio::{
+    list_input_devices, list_output_devices as list_audio_output_devices, play_chime, trim_silence,
+    AudioInputDevice, AudioRecorder, NUM_BARS,
+};
 use config::{AppConfig, ConfigStore, HistoryEntry};
 use engine_bridge::EngineBridge;
 use platform::{
-    apply_no_activate, format_hotkey_display, hide_pill, inject_text, normalize_hotkey,
-    set_app_user_model_id, set_clipboard_text, set_hotkey_suppressed, show_pill_no_activate,
-    start_hotkey_hook, update_hotkey, HotkeyEvent,
+    apply_no_activate, format_hotkey_display, hide_pill, inject_text, is_autostart_enabled,
+    normalize_hotkey, set_app_user_model_id, set_autostart, set_clipboard_text,
+    set_hotkey_suppressed, show_pill_no_activate, start_hotkey_hook, update_hotkey, HotkeyEvent,
 };
 #[cfg(windows)]
 use win32::get_cursor_monitor_work_area;
@@ -65,6 +68,7 @@ struct AppState {
     recorder: Mutex<AudioRecorder>,
     is_recording: Arc<AtomicBool>,
     studio_recording: Arc<AtomicBool>,
+    studio_is_system: Arc<AtomicBool>,
     busy_file_transcribe: Arc<AtomicBool>,
     exiting: Arc<AtomicBool>,
     last_activity: Mutex<Instant>,
@@ -310,6 +314,7 @@ fn shutdown_and_exit(app: &AppHandle) {
     }
     state.is_recording.store(false, Ordering::SeqCst);
     state.studio_recording.store(false, Ordering::SeqCst);
+    state.studio_is_system.store(false, Ordering::SeqCst);
     state.session_id.fetch_add(1, Ordering::SeqCst);
     if let Ok(mut rec) = state.recorder.lock() {
         let _ = rec.stop();
@@ -806,11 +811,12 @@ fn spawn_engine_worker(app: AppHandle) {
 
 #[tauri::command]
 fn get_bootstrap_state(state: State<'_, Arc<AppState>>) -> Value {
-    let (config, history) = state
+    let (mut config, history) = state
         .store
         .lock()
         .map(|s| (s.config.clone(), s.history.clone()))
         .unwrap_or_default();
+    config.launch_at_startup = is_autostart_enabled();
     let hardware = state.hardware.lock().map(|h| h.clone()).unwrap_or(json!(null));
     let models = state.models.lock().map(|m| m.clone()).unwrap_or_default();
     let es = state
@@ -839,6 +845,7 @@ fn get_bootstrap_state(state: State<'_, Arc<AppState>>) -> Value {
         },
         "is_recording": state.is_recording.load(Ordering::Relaxed),
         "microphones": list_input_devices(),
+        "output_devices": list_audio_output_devices(),
     })
 }
 
@@ -912,6 +919,12 @@ fn update_config(app: AppHandle, updates: Value, state: State<'_, Arc<AppState>>
             }
             if let Some(v) = obj.get("minimize_to_tray").and_then(|v| v.as_bool()) {
                 store.config.minimize_to_tray = v;
+            }
+            if let Some(v) = obj.get("launch_at_startup").and_then(|v| v.as_bool()) {
+                if let Err(err) = set_autostart(v) {
+                    eprintln!("[autostart] failed to set={v}: {err}");
+                }
+                store.config.launch_at_startup = is_autostart_enabled();
             }
         }
         store.save_config();
@@ -1044,6 +1057,11 @@ fn list_microphones() -> Vec<AudioInputDevice> {
 }
 
 #[tauri::command]
+fn list_output_devices() -> Vec<AudioInputDevice> {
+    list_audio_output_devices()
+}
+
+#[tauri::command]
 fn toggle_dictation(app: AppHandle, state: State<'_, Arc<AppState>>) {
     if state.is_recording.load(Ordering::Relaxed) {
         do_stop_and_transcribe(&app);
@@ -1122,7 +1140,12 @@ fn set_hotkey_capture_mode(active: bool) {
 // ---------------- In-App Studio & File Transcription Commands ----------------
 
 #[tauri::command(rename_all = "snake_case")]
-fn start_studio_recording(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result<(), String> {
+fn start_studio_recording(
+    app: AppHandle,
+    source: Option<String>,
+    device: Option<String>,
+    state: State<'_, Arc<AppState>>,
+) -> Result<(), String> {
     if state.studio_recording.load(Ordering::SeqCst) {
         return Ok(());
     }
@@ -1146,6 +1169,7 @@ fn start_studio_recording(app: AppHandle, state: State<'_, Arc<AppState>>) -> Re
         trigger_reload_if_unloaded(&app);
     }
 
+    let is_system = source.as_deref() == Some("system");
     let cfg = state.store.lock().map(|s| s.config.clone()).unwrap_or_default();
     let app_levels = app.clone();
     let on_levels: Arc<dyn Fn(f32, [f32; NUM_BARS], f64) + Send + Sync> =
@@ -1156,20 +1180,30 @@ fn start_studio_recording(app: AppHandle, state: State<'_, Arc<AppState>>) -> Re
             );
         });
 
-    state
-        .recorder
-        .lock()
-        .map_err(|_| "Audio lock error".to_string())?
-        .start(cfg.input_device.as_deref(), on_levels)?;
+    {
+        let mut rec = state
+            .recorder
+            .lock()
+            .map_err(|_| "Audio lock error".to_string())?;
+        if is_system {
+            rec.start_system_loopback(device.as_deref(), on_levels)?;
+        } else {
+            rec.start(cfg.input_device.as_deref(), on_levels)?;
+        }
+    }
 
     let my_session = state.session_id.fetch_add(1, Ordering::SeqCst) + 1;
+    state.studio_is_system.store(is_system, Ordering::SeqCst);
     state.studio_recording.store(true, Ordering::SeqCst);
     state.partial_busy.store(false, Ordering::SeqCst);
 
-    if cfg.sound_feedback {
+    if cfg.sound_feedback && !is_system {
         play_chime("start");
     }
-    let _ = app.emit("studio:state", json!({ "phase": "recording" }));
+    let _ = app.emit(
+        "studio:state",
+        json!({ "phase": "recording", "source": if is_system { "system" } else { "mic" } }),
+    );
 
     if cfg.live_streaming_preview {
         let app_stream = app.clone();
@@ -1227,6 +1261,7 @@ fn stop_studio_recording(app: AppHandle, state: State<'_, Arc<AppState>>) -> Res
     if !state.studio_recording.swap(false, Ordering::SeqCst) {
         return Ok(());
     }
+    let is_system = state.studio_is_system.swap(false, Ordering::SeqCst);
     let my_session = state.session_id.fetch_add(1, Ordering::SeqCst) + 1;
     let audio = state
         .recorder
@@ -1240,7 +1275,17 @@ fn stop_studio_recording(app: AppHandle, state: State<'_, Arc<AppState>>) -> Res
     }
 
     if audio.len() < 2400 {
-        let _ = app.emit("studio:state", json!({ "phase": "idle" }));
+        if is_system {
+            let _ = app.emit(
+                "studio:state",
+                json!({
+                    "phase": "error",
+                    "message": "Nenhum áudio do sistema foi captado. Verifique se há som tocando na saída selecionada.",
+                }),
+            );
+        } else {
+            let _ = app.emit("studio:state", json!({ "phase": "idle" }));
+        }
         return Ok(());
     }
 
@@ -1322,6 +1367,7 @@ fn stop_studio_recording(app: AppHandle, state: State<'_, Arc<AppState>>) -> Res
 
 #[tauri::command(rename_all = "snake_case")]
 fn cancel_studio_recording(app: AppHandle, state: State<'_, Arc<AppState>>) {
+    state.studio_is_system.store(false, Ordering::SeqCst);
     if state.studio_recording.swap(false, Ordering::SeqCst) {
         state.session_id.fetch_add(1, Ordering::SeqCst);
         if let Ok(mut rec) = state.recorder.lock() {
@@ -1616,7 +1662,12 @@ pub fn run() {
 
     let base_dir = config::resolve_data_dir();
 
-    let store = ConfigStore::load(&base_dir);
+    let mut store = ConfigStore::load(&base_dir);
+    let autostart_now = is_autostart_enabled();
+    if store.config.launch_at_startup != autostart_now {
+        store.config.launch_at_startup = autostart_now;
+        store.save_config();
+    }
     let init_hotkey = store.config.hotkey.clone();
     let init_mode = store.config.hotkey_mode.clone();
     let init_theme = store.config.theme.clone();
@@ -1626,6 +1677,7 @@ pub fn run() {
         recorder: Mutex::new(AudioRecorder::new()),
         is_recording: Arc::new(AtomicBool::new(false)),
         studio_recording: Arc::new(AtomicBool::new(false)),
+        studio_is_system: Arc::new(AtomicBool::new(false)),
         busy_file_transcribe: Arc::new(AtomicBool::new(false)),
         exiting: Arc::new(AtomicBool::new(false)),
         last_activity: Mutex::new(Instant::now()),
@@ -1777,6 +1829,7 @@ pub fn run() {
             unload_model,
             load_active_model,
             list_microphones,
+            list_output_devices,
             toggle_dictation,
             stop_dictation,
             cancel_dictation,

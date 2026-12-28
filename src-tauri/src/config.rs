@@ -38,6 +38,8 @@ pub struct AppConfig {
     pub minimize_to_tray: bool,
     #[serde(default)]
     pub minimized_notice_shown: bool,
+    #[serde(default)]
+    pub launch_at_startup: bool,
 }
 
 fn default_theme() -> String {
@@ -83,6 +85,7 @@ impl Default for AppConfig {
             idle_unload_minutes: 3,
             minimize_to_tray: true,
             minimized_notice_shown: false,
+            launch_at_startup: false,
         }
     }
 }
@@ -226,5 +229,36 @@ impl ConfigStore {
             return true;
         }
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_config_without_launch_at_startup_defaults_false() {
+        let legacy_json = r#"{
+            "auto_select_fastest": true,
+            "selected_model": "",
+            "device_preference": "auto",
+            "language": "pt",
+            "hotkey": "rctrl",
+            "hotkey_mode": "toggle",
+            "input_device": null,
+            "live_streaming_preview": true,
+            "auto_paste": true,
+            "restore_clipboard": true,
+            "sound_feedback": true,
+            "pill_position": null,
+            "theme": "mono",
+            "idle_unload_minutes": 3,
+            "minimize_to_tray": true,
+            "minimized_notice_shown": false
+        }"#;
+        let cfg: AppConfig =
+            serde_json::from_str(legacy_json).expect("legacy config should deserialize");
+        assert!(!cfg.launch_at_startup);
+        assert!(!AppConfig::default().launch_at_startup);
     }
 }

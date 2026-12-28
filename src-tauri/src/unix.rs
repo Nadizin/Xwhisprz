@@ -11,6 +11,57 @@ use std::time::{Duration, Instant};
 
 pub fn set_app_user_model_id(_id: &str) {}
 
+fn autostart_desktop_path() -> Option<PathBuf> {
+    let config_base = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|s| !s.is_empty())
+                .map(|h| PathBuf::from(h).join(".config"))
+        })?;
+    Some(config_base.join("autostart").join("xwhisprz.desktop"))
+}
+
+pub fn is_autostart_enabled() -> bool {
+    autostart_desktop_path()
+        .map(|p| p.is_file())
+        .unwrap_or(false)
+}
+
+pub fn set_autostart(enabled: bool) -> Result<(), String> {
+    let path = autostart_desktop_path()
+        .ok_or_else(|| "Não foi possível resolver a pasta de autostart do usuário.".to_string())?;
+    if enabled {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Falha ao criar pasta de autostart: {e}"))?;
+        }
+        let exe = std::env::var("APPIMAGE")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                std::env::current_exe()
+                    .ok()
+                    .and_then(|p| p.to_str().map(|s| s.to_string()))
+            })
+            .ok_or_else(|| "Falha ao obter caminho do executável.".to_string())?;
+        let escaped_exe = exe.replace('\\', "\\\\").replace('"', "\\\"");
+        let content = format!(
+            "[Desktop Entry]\nType=Application\nName=Xwhisprz\nExec=\"{escaped_exe}\" --minimized\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"
+        );
+        fs::write(&path, content)
+            .map_err(|e| format!("Falha ao gravar arquivo de autostart: {e}"))?;
+        Ok(())
+    } else {
+        match fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(format!("Falha ao remover arquivo de autostart: {e}")),
+        }
+    }
+}
+
 fn pid_lock_path() -> PathBuf {
     let base = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)

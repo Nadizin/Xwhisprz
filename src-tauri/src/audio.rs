@@ -36,6 +36,46 @@ pub fn list_input_devices() -> Vec<AudioInputDevice> {
     out
 }
 
+pub fn list_output_devices() -> Vec<AudioInputDevice> {
+    let host = cpal::default_host();
+    let mut out = Vec::new();
+    #[cfg(windows)]
+    {
+        let default_name = host.default_output_device().and_then(|d| d.name().ok());
+        if let Ok(devices) = host.output_devices() {
+            for dev in devices {
+                if let Ok(name) = dev.name() {
+                    let is_default = default_name.as_deref() == Some(name.as_str());
+                    out.push(AudioInputDevice {
+                        id: name.clone(),
+                        name,
+                        is_default,
+                    });
+                }
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        if let Ok(devices) = host.input_devices() {
+            let mut first = true;
+            for dev in devices {
+                if let Ok(name) = dev.name() {
+                    if name.to_lowercase().contains("monitor") {
+                        out.push(AudioInputDevice {
+                            id: name.clone(),
+                            name,
+                            is_default: first,
+                        });
+                        first = false;
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 pub fn trim_silence(samples: &[f32]) -> Vec<f32> {
     if samples.is_empty() {
         return Vec::new();
@@ -147,6 +187,82 @@ impl AudioRecorder {
         let supported = device
             .default_input_config()
             .map_err(|e| format!("Falha ao ler configuração do microfone: {e}"))?;
+
+        self.start_with_device(device, supported, on_levels, "Falha ao abrir fluxo do microfone")
+    }
+
+    pub fn start_system_loopback(
+        &mut self,
+        device_name: Option<&str>,
+        on_levels: Arc<dyn Fn(f32, [f32; NUM_BARS], f64) + Send + Sync>,
+    ) -> Result<(), String> {
+        self.stop();
+
+        let host = cpal::default_host();
+        #[cfg(windows)]
+        {
+            let device = if let Some(target_name) = device_name.filter(|s| !s.is_empty()) {
+                host.output_devices()
+                    .ok()
+                    .and_then(|mut it| it.find(|d| d.name().ok().as_deref() == Some(target_name)))
+                    .or_else(|| host.default_output_device())
+            } else {
+                host.default_output_device()
+            }
+            .ok_or_else(|| "Nenhuma saída de áudio disponível para captura do sistema.".to_string())?;
+
+            let supported = device
+                .default_output_config()
+                .map_err(|e| format!("Falha ao ler configuração da saída de áudio: {e}"))?;
+
+            return self.start_with_device(
+                device,
+                supported,
+                on_levels,
+                "Falha ao abrir captura do áudio do sistema",
+            );
+        }
+        #[cfg(not(windows))]
+        {
+            let target_name = device_name.filter(|s| !s.is_empty());
+            let device = host
+                .input_devices()
+                .ok()
+                .and_then(|mut it| {
+                    if let Some(name) = target_name {
+                        it.find(|d| d.name().ok().as_deref() == Some(name))
+                    } else {
+                        it.find(|d| {
+                            d.name()
+                                .map(|n| n.to_lowercase().contains("monitor"))
+                                .unwrap_or(false)
+                        })
+                    }
+                })
+                .ok_or_else(|| {
+                    "Nenhum dispositivo de monitor de áudio do sistema encontrado.".to_string()
+                })?;
+
+            let supported = device
+                .default_input_config()
+                .map_err(|e| format!("Falha ao ler configuração do monitor de áudio: {e}"))?;
+
+            self.start_with_device(
+                device,
+                supported,
+                on_levels,
+                "Falha ao abrir captura do áudio do sistema",
+            )
+        }
+    }
+
+    fn start_with_device(
+        &mut self,
+        device: cpal::Device,
+        supported: cpal::SupportedStreamConfig,
+        on_levels: Arc<dyn Fn(f32, [f32; NUM_BARS], f64) + Send + Sync>,
+        open_err_prefix: &str,
+    ) -> Result<(), String> {
         let sample_rate = supported.sample_rate().0;
         let channels = supported.channels() as usize;
         let sample_format = supported.sample_format();
@@ -284,6 +400,21 @@ impl AudioRecorder {
                 err_fn,
                 None,
             ),
+            SampleFormat::I32 => device.build_input_stream(
+                &config,
+                move |data: &[i32], _| {
+                    let mono: Vec<f32> = data
+                        .chunks(channels)
+                        .map(|fr| {
+                            fr.iter().map(|&s| s as f32 / 2_147_483_648.0).sum::<f32>()
+                                / channels as f32
+                        })
+                        .collect();
+                    process_mono(&mono);
+                },
+                err_fn,
+                None,
+            ),
             SampleFormat::U16 => device.build_input_stream(
                 &config,
                 move |data: &[u16], _| {
@@ -303,7 +434,7 @@ impl AudioRecorder {
             ),
             other => return Err(format!("Formato de áudio não suportado: {other:?}")),
         }
-        .map_err(|e| format!("Falha ao abrir fluxo do microfone: {e}"))?;
+        .map_err(|e| format!("{open_err_prefix}: {e}"))?;
 
         stream
             .play()

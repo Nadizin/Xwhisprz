@@ -154,6 +154,7 @@ export const PREVIEW_BOOTSTRAP: BootstrapState = {
     idle_unload_minutes: 3,
     minimize_to_tray: true,
     minimized_notice_shown: false,
+    launch_at_startup: false,
   },
   hardware: {
     gpu_available: true,
@@ -187,6 +188,9 @@ export const PREVIEW_BOOTSTRAP: BootstrapState = {
   microphones: [
     { id: "Microfone (Realtek Audio)", name: "Microfone (Realtek Audio)", is_default: true },
   ],
+  output_devices: [
+    { id: "Alto-falantes (Realtek Audio)", name: "Alto-falantes (Realtek Audio)", is_default: true },
+  ],
 };
 
 export async function invokeCmd<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -196,6 +200,7 @@ export async function invokeCmd<T>(cmd: string, args?: Record<string, unknown>):
   }
   if (cmd === "get_bootstrap_state") return PREVIEW_BOOTSTRAP as unknown as T;
   if (cmd === "list_microphones") return PREVIEW_BOOTSTRAP.microphones as unknown as T;
+  if (cmd === "list_output_devices") return PREVIEW_BOOTSTRAP.output_devices as unknown as T;
   if (cmd === "update_config") {
     return { ...PREVIEW_BOOTSTRAP.config, ...(args?.updates as Partial<AppConfig>) } as unknown as T;
   }

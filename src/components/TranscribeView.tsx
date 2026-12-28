@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatSrt, invokeCmd, isPreviewMode, listenEvent } from "../lib/tauri";
 import type {
+  AudioInputDevice,
   EngineStatus,
   PillLevelsPayload,
   SelectedFileInfo,
@@ -13,10 +14,12 @@ interface TranscribeViewProps {
   engineStatus: EngineStatus;
   language: string;
   theme: string;
+  outputDevices: AudioInputDevice[];
+  onRefreshOutputs: () => void;
   onOpenModels: () => void;
 }
 
-type StudioMode = "mic" | "file";
+type StudioMode = "mic" | "system" | "file";
 type OutputView = "text" | "segments";
 
 function formatClock(seconds: number): string {
@@ -47,21 +50,28 @@ export function TranscribeView({
   engineStatus,
   language,
   theme,
+  outputDevices,
+  onRefreshOutputs,
   onOpenModels,
 }: TranscribeViewProps) {
   const preview = isPreviewMode();
-  const initialMode = (() => {
+  const initialMode = ((): StudioMode => {
     const m = new URLSearchParams(window.location.search).get("mode");
-    return m === "file" ? "file" : "mic";
+    if (m === "file") return "file";
+    if (m === "system") return "system";
+    return "mic";
   })();
 
   const [mode, setMode] = useState<StudioMode>(initialMode);
+  const [selectedOutput, setSelectedOutput] = useState<string>("");
   const [studioPhase, setStudioPhase] = useState<"idle" | "recording" | "transcribing" | "error">("idle");
   const [studioError, setStudioError] = useState("");
   const [bars, setBars] = useState<number[]>(() =>
     preview ? PREVIEW_WAVE : new Array(24).fill(0.08),
   );
   const [elapsed, setElapsed] = useState(0);
+  const recordStartMsRef = useRef<number>(0);
+  const lastLevelMsRef = useRef<number>(0);
   const [selectedFile, setSelectedFile] = useState<SelectedFileInfo | null>(() =>
     preview && initialMode === "file"
       ? { path: "C:\\audio\\reuniao.mp3", name: "reuniao.mp3", size_bytes: 4_820_000 }
@@ -100,6 +110,8 @@ export function TranscribeView({
         await listenEvent<{ phase: string; message?: string }>("studio:state", (p) => {
           if (!mounted) return;
           if (p.phase === "recording") {
+            recordStartMsRef.current = Date.now();
+            lastLevelMsRef.current = Date.now();
             setStudioPhase("recording");
             setStudioError("");
             setElapsed(0);
@@ -117,6 +129,7 @@ export function TranscribeView({
       unlisteners.push(
         await listenEvent<PillLevelsPayload>("studio:levels", (p) => {
           if (!mounted) return;
+          lastLevelMsRef.current = Date.now();
           setBars(p.bars);
           setElapsed(p.elapsed_s);
         }),
@@ -177,14 +190,29 @@ export function TranscribeView({
     };
   }, [preview]);
 
+  useEffect(() => {
+    if (studioPhase !== "recording" || preview) return;
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      if (recordStartMsRef.current > 0) {
+        setElapsed((now - recordStartMsRef.current) / 1000);
+      }
+      if (now - lastLevelMsRef.current > 350) {
+        setBars((prev) => prev.map((v) => 0.08 + (v - 0.08) * 0.7));
+      }
+    }, 200);
+    return () => window.clearInterval(id);
+  }, [studioPhase, preview]);
+
   const modelReady = engineStatus.state === "ready";
   const modelUnloaded = engineStatus.state === "unloaded" || engineStatus.state === "idle";
   const canTranscribeNow =
     modelReady || modelUnloaded || engineStatus.state === "loading";
   const isRecording = studioPhase === "recording";
   const isBusy = studioPhase === "transcribing" || fileBusy;
+  const lockModeSwitch = isRecording || studioPhase === "transcribing";
 
-  const handleToggleMic = async () => {
+  const handleToggleCapture = async (source: "mic" | "system") => {
     setStudioError("");
     setSaveNotice("");
     if (isRecording) {
@@ -197,7 +225,12 @@ export function TranscribeView({
       return;
     }
     try {
-      await invokeCmd("start_studio_recording");
+      await invokeCmd(
+        "start_studio_recording",
+        source === "system"
+          ? { source: "system", device: selectedOutput || null }
+          : { source: "mic" },
+      );
     } catch (err) {
       setStudioPhase("error");
       setStudioError(String(err));
@@ -288,6 +321,7 @@ export function TranscribeView({
           type="button"
           role="tab"
           aria-selected={mode === "mic"}
+          disabled={lockModeSwitch && mode !== "mic"}
           className="mode-tab-btn"
           onClick={() => setMode("mic")}
         >
@@ -296,7 +330,18 @@ export function TranscribeView({
         <button
           type="button"
           role="tab"
+          aria-selected={mode === "system"}
+          disabled={lockModeSwitch && mode !== "system"}
+          className="mode-tab-btn"
+          onClick={() => setMode("system")}
+        >
+          Áudio do sistema
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={mode === "file"}
+          disabled={lockModeSwitch && mode !== "file"}
           className="mode-tab-btn"
           onClick={() => setMode("file")}
         >
@@ -317,7 +362,7 @@ export function TranscribeView({
               type="button"
               className="btn-primary"
               disabled={(!canTranscribeNow && !isRecording) || fileBusy || studioPhase === "transcribing"}
-              onClick={() => void handleToggleMic()}
+              onClick={() => void handleToggleCapture("mic")}
             >
               {isRecording
                 ? "Parar e transcrever"
@@ -336,6 +381,66 @@ export function TranscribeView({
             )}
             <span className="studio-hint">
               Grava sem colar em outras janelas. A prévia aparece abaixo.
+            </span>
+          </div>
+        </div>
+      ) : mode === "system" ? (
+        <div className="studio-panel" role="tabpanel" aria-label="Gravar áudio do sistema">
+          <div className="studio-device-row">
+            <label className="field-label" htmlFor="system-output-select">Saída de áudio</label>
+            <select
+              id="system-output-select"
+              className="select-input"
+              value={selectedOutput}
+              disabled={lockModeSwitch}
+              onChange={(e) => setSelectedOutput(e.target.value)}
+            >
+              <option value="">Padrão do sistema</option>
+              {outputDevices.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}{d.is_default ? " (padrão)" : ""}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={lockModeSwitch}
+              onClick={onRefreshOutputs}
+            >
+              Atualizar
+            </button>
+          </div>
+          <div className="studio-wave-row">
+            <div className="studio-wave-box">
+              <WaveformCanvas bars={bars} active={isRecording || preview} themeKey={theme} barCount={24} heightPx={32} />
+            </div>
+            <span className="studio-timer mono">{formatClock(elapsed)}</span>
+          </div>
+          <div className="studio-controls">
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={(!canTranscribeNow && !isRecording) || fileBusy || studioPhase === "transcribing"}
+              onClick={() => void handleToggleCapture("system")}
+            >
+              {isRecording
+                ? "Parar e transcrever"
+                : studioPhase === "transcribing"
+                  ? "Transcrevendo..."
+                  : "Gravar áudio do sistema"}
+            </button>
+            {isRecording && (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => void invokeCmd("cancel_studio_recording")}
+              >
+                Cancelar
+              </button>
+            )}
+            <span className="studio-hint">
+              Captura o áudio reproduzido no PC (vídeos, chamadas, navegador) sem usar o microfone.
             </span>
           </div>
         </div>
